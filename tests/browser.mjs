@@ -145,6 +145,12 @@ test("Agent workflows in Chromium", async (t) => {
       await button("Back to work").click();
       assert.equal(await status.inputValue(), before);
       assert.equal(read().status, before);
+      await button("Pending reviews").click();
+      await page.reload();
+      await page.getByText("Build passes <main>", { exact: true }).waitFor();
+      await page.locator("article summary").click();
+      await page.getByText("build passed", { exact: true }).waitFor();
+      await button(/^PRO-93 ·/).click();
       await button(/^Verify$/).click();
       const evidence = page.locator('select[name="evidenceId"]');
       const choose = (result) =>
@@ -157,6 +163,10 @@ test("Agent workflows in Chromium", async (t) => {
       await choose("pass");
       await button("Confirm verification").click();
       await page.getByText(/1 of 1 verified/).waitFor();
+      await button("← Pending reviews").click();
+      await page.getByText("No pending reviews across teams.").waitFor();
+      await page.getByRole("button", { name: "Issues", exact: true }).click();
+      await button(/^PRO-93 /).click();
       const reviewed = read();
       assert.equal(reviewed.reviewMode, "independent");
       assert.equal(

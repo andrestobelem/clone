@@ -75,6 +75,9 @@ A testable outcome that an issue must satisfy.
 **Verification**:
 An actor’s confirmation that specific work evidence demonstrates an acceptance criterion.
 
+**Pending review**:
+An open, unarchived issue with at least one acceptance criterion that lacks a valid verification.
+
 **Independent review**:
 Verification by an actor other than the issue assignee and the author of the selected work evidence.
 

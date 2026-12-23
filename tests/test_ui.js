@@ -436,3 +436,16 @@ test('Agent activity shows more entries without losing the selected agent', () =
   assert.equal(html.match(/<li>/g).length,51);
   assert.doesNotMatch(html,/Show more|PRO-8/);
 });
+
+test('Pending reviews include other teams and exclude inactive or verified work', () => {
+  const {run} = model();
+  assert.deepEqual(run(`(() => {
+    const pending = {criteria:[{problem:"Verify with evidence"}]};
+    return pendingReviews([
+      {...pending,id:1,team_id:1}, {...pending,id:2,team_id:2},
+      {...pending,id:3,archived:1}, {...pending,id:4,status_category:"Completed"},
+      {...pending,id:5,status_category:"Canceled"}, {...pending,id:6,status_category:"Duplicate"},
+      {id:7,criteria:[]}, {id:8,criteria:[{problem:null}]}
+    ]).map(i => i.id);
+  })()`), [1,2]);
+});
