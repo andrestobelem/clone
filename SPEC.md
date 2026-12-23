@@ -63,6 +63,8 @@ Issues have a team, identifier, title, workflow status, and priority. Optional f
 - Saved views store issue or project filters and display settings. Their entity is `issues` or `projects`. Scope can be Personal, Workspace, or Team. Scope controls display, not access permissions.
 - Team views lists views for the selected team. Opening an issue view with a team selects that team and displays the saved view name.
 - My issues can show assigned, created, subscribed, or actor activity records across teams.
+- Agent activity shows issue and project events across teams, newest first. Each work evidence entry appears once with its reference, result and summary when present. The view includes inactive agents. Archived records have no navigation link.
+- Select an agent, Work evidence or Failed tests to filter the history. Failed tests includes only test evidence with a fail result. Open an issue or project and return to keep the filters. Select Refresh to read changes from other clients. Show more displays the next 50 entries.
 - Inbox supports unread filtering, individual actions, and selected-item or all-item actions for the current actor.
 - Preferences store local defaults. Theme, font size, default page, sidebar visibility, auto-assignment in the issue form, and comment submission are applied. Display-name and first-day-of-week values are stored but do not change all surfaces. System theme is displayed as Light. Spelling preference is stored but does not control browser spelling tools.
 - Settings shows one active section at a time: Preferences, Workspace, Issues & workflow, Integrations, or Import & export. Workspace and team settings open their related section.

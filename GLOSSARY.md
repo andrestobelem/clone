@@ -23,6 +23,9 @@ A person or agent with an identity in the workspace. An actor can perform action
 **Agent**:
 A software actor with a persistent identity in the workspace.
 
+**Agent activity**:
+The history of issue and project actions and work evidence attributed to an agent. An assignment alone does not establish that the agent performed work.
+
 **Participant**:
 An actor linked to a team or project. A participant can be a member or an agent.
 

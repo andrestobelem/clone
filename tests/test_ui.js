@@ -390,3 +390,49 @@ test('Issue details separate blockers, dependent issues and external references'
   assert.equal(m.run('issueRelations([])'), '');
   assert.doesNotMatch(m.run('issueRelations([{relation_type:"reference",url:"https://example.org"}])'), /<h4>/);
 });
+
+function activityWorkspace() {
+  const event = (id,actor_id,action) => ({id,actor_id,action,created_at:'2026-01-01T00:00:00Z'});
+  const evidence = {...event(5,2),created_at:'2026-01-02T00:00:00Z',kind:'test',reference:'test <layout>',result:'fail',summary:'A & B'};
+  return {
+    actors:[{id:1,kind:'member'},{id:2,kind:'agent',name:'A <bot>',active:0,key:'a'},{id:3,kind:'agent',name:'B',active:1,key:'b'}],
+    issues:[{...issue(8,'Done','Completed'),assignee_id:3,activity:[event(4,2,'evidence_recorded'),event(2,1,'created')],evidence:[evidence]}],
+    projects:[{id:1,name:'Build',activity:[event(3,3,'created')]}],
+    archives:{issues:[{...issue(9,'Done','Completed'),activity:[event(1,2,'archived')]}],
+      projects:[{id:2,name:'Old project',activity:[event(6,3,'archived')]}]}
+  };
+}
+
+test('Agent activity uses the actor, includes archived work and counts evidence once', () => {
+  const m = model();
+  m.run(`Object.assign(data,${JSON.stringify(activityWorkspace())})`);
+  assert.deepEqual(m.run('agentActivity(data).map(e=>e.item.id)'), [5,6,3,1]);
+  assert.deepEqual(m.run('agentActivity(data,"2").map(e=>e.item.id)'), [5,1]);
+  assert.deepEqual(m.run('agentActivity(data,"3","failed")'), []);
+  const html = m.run('agentActivity(data).map(activityRow).join("")');
+  assert.match(html,/A &lt;bot&gt;.*Recorded test.*Fail.*data-issue="PRO-8".*test &lt;layout&gt;.*A &amp; B/);
+  assert.match(html,/Archived · Old project.*data-project="1".*Archived · PRO-9/);
+  assert.doesNotMatch(html,/data-project="2"|data-issue="PRO-9"/);
+});
+
+test('Failed tests exclude passing tests, other evidence and human actors', () => {
+  const m = model();
+  const workspace = activityWorkspace();
+  const evidence = workspace.issues[0].evidence;
+  evidence.push({...evidence[0],id:10,kind:'artifact'}, {...evidence[0],id:11,result:'pass'}, {...evidence[0],id:12,actor_id:1});
+  m.run(`Object.assign(data,${JSON.stringify(workspace)})`);
+  assert.deepEqual(m.run('agentActivity(data,"","evidence").map(e=>e.item.id)'), [11,10,5]);
+  assert.deepEqual(m.run('agentActivity(data,"","failed").map(e=>e.item.id)'), [5]);
+  assert.match(m.run('data.actors=[]; renderAgentActivity();content.innerHTML'), /No agents registered/);
+});
+
+test('Agent activity shows more entries without losing the selected agent', () => {
+  const m = model();
+  const workspace = activityWorkspace();
+  workspace.projects[0].activity = Array.from({length:50},(_,id)=>({...workspace.projects[0].activity[0],id}));
+  m.run(`Object.assign(data,${JSON.stringify(workspace)}); activityAgent="3"; renderAgentActivity();`);
+  assert.equal(m.run('content.innerHTML.match(/<li>/g).length'), 50);
+  const html = m.run('ACTION_HANDLERS["more-activity"](); content.innerHTML');
+  assert.equal(html.match(/<li>/g).length,51);
+  assert.doesNotMatch(html,/Show more|PRO-8/);
+});
