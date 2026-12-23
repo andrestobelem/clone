@@ -5,7 +5,7 @@ description: Operate a Clone issue and project workspace from another repository
 
 # Clone workspace
 
-Use Clone `0.7.0` through `npx --yes --loglevel=error @andrestobelem/clone@0.7.0`. These npm options leave stdout and stderr available for Clone JSON. For repeated operations with a local dependency, use `npx --no-install clone`. The CLI and browser use the same records and actions. A web server is not required for CLI work.
+Use Clone `0.8.0` through `npx --yes --loglevel=error @andrestobelem/clone@0.8.0`. These npm options leave stdout and stderr available for Clone JSON. For repeated operations with a local dependency, use `npx --no-install clone`. The CLI and browser use the same records and actions. A web server is not required for CLI work.
 
 ## Select storage
 
@@ -45,10 +45,10 @@ Perform the requested action with JSON output. After each write, read the result
 Example with repository-local storage:
 
 ```sh
-npx --yes --loglevel=error @andrestobelem/clone@0.7.0 --local teams list --json
-npx --yes --loglevel=error @andrestobelem/clone@0.7.0 --local issues show PRO-248 --json
-npx --yes --loglevel=error @andrestobelem/clone@0.7.0 --local issues update PRO-248 --actor 6 --if-revision 3 --status "In Progress" --json
-npx --yes --loglevel=error @andrestobelem/clone@0.7.0 --local issues show PRO-248 --json
+npx --yes --loglevel=error @andrestobelem/clone@0.8.0 --local teams list --json
+npx --yes --loglevel=error @andrestobelem/clone@0.8.0 --local issues show PRO-248 --json
+npx --yes --loglevel=error @andrestobelem/clone@0.8.0 --local issues update PRO-248 --actor 6 --if-revision 3 --status "In Progress" --json
+npx --yes --loglevel=error @andrestobelem/clone@0.8.0 --local issues show PRO-248 --json
 ```
 
 Use `--data -` for a JSON object through stdin or `--data @file.json` for a file. Flags override matching payload fields. Use JSON `null` to clear nullable fields.
@@ -64,6 +64,12 @@ Use the same storage mode, actor and JSON output for each command. Replace capit
 3. Check the actual outcome. Use `issues evidence ID --kind test --reference COMMAND --result pass --actor ACTOR` for a passing test. Record a failure with `--result fail`. For a commit or artifact, use its kind and reference. Read the evidence ID from the issue.
 4. For each criterion, inspect the latest evidence for its reference. Use `issues verify ID --criterion-id CRITERION --evidence-id EVIDENCE --actor ACTOR --if-revision REVISION` only if that evidence demonstrates the outcome. For independent review, the reviewer must differ from both the assignee and the evidence author. Leave the issue open for another reviewer if necessary. Keep your actor identity.
 5. Read the issue after each verification. When every criterion has a null `problem`, use the latest revision for `issues update ID --status Done --actor ACTOR --if-revision REVISION`. Confirm the saved status.
+
+## Review corrections
+
+To return a verification for correction, run `issues request-changes ID --criterion-id CRITERION --reason REASON --actor ACTOR --if-revision REVISION`. Explain what needs correction. Independent review rules apply. Read the issue again. Confirm the reason in `corrections` and the pending criterion in `problem`.
+
+If you receive a request, address the latest reason and check the outcome again. Record new evidence when the result changes. Keep the issue open until an eligible reviewer verifies it again.
 
 ## Recover
 

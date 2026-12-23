@@ -61,7 +61,7 @@ Grant the repository principal set for that pool and repository ID `roles/iam.wo
 ### Checks and recovery
 
 - Run `bash tests/stage-website.sh` and `npm run test:browser` for offline release checks.
-- Run `RELEASE_TAG=v0.7.0 npm run check:website` with the current tag for a live check. A manual run with a blank release tag also checks the public site without deploying.
+- Run `RELEASE_TAG=v0.8.0 npm run check:website` with the current tag for a live check. A manual run with a blank release tag also checks the public site without deploying.
 - For a failed deployment, check npm latest, the release commit, identity and Hosting logs. Run Verify published website on main with the published tag in `release_tag` to repeat staging, deployment and verification. Do not republish npm or move the tag.
 - If only public verification failed, run the manual check with a blank tag first.
 
