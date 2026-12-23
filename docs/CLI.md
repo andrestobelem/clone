@@ -46,7 +46,7 @@ Results use stdout. Errors use stderr. Exit codes are 0 for success, 2 for inval
 | `serve` | Start the web server and recurring scheduler |
 | `search` | Search active issues and projects |
 | `export` | Write UI JSON data to stdout |
-| `issues` | list, show, create, update, claim, archive, restore, comment, attach, relate, import |
+| `issues` | list, show, create, update, claim, criteria, verify, evidence, archive, restore, comment, attach, relate, import |
 | `projects` | list, show, create, update, archive, restore, milestone, post-update, depend |
 | `teams` | list, show, create, update, add-resource, remove-resource |
 | `members` | list, show |
@@ -240,3 +240,15 @@ A claim assigns the caller and sets In Progress in one transaction. It requires 
 6. Pass. Existing issue, activity and snapshot formats suffice.
 7. Pass. Agents can find and take local work without a service.
 8. Pass. Availability and assignment keep their separate meanings.
+
+## Review acceptance criteria
+
+Use the source CLI with the selected storage option. Replace IDs and revisions with values from your workspace.
+
+```sh
+node bin/clone.js --local issues criteria CLN-12 --actor 2 --if-revision 2 --criteria '["The report opens offline"]' --review-mode independent --json
+node bin/clone.js --local issues show CLN-12 --json
+node bin/clone.js --local issues verify CLN-12 --actor 1 --if-revision 3 --criterion-id CRITERION_ID --evidence-id 7 --json
+```
+
+The criteria command replaces the complete list. Review the evidence before verification. See [Acceptance criteria](API.md#acceptance-criteria) for eligibility and history.

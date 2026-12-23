@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
+import { acceptance, changeAcceptance, setCriteria } from "./acceptance.js";
 import { actorRecord } from "./actors.js";
 import {
   lastInsertId,
@@ -127,6 +128,11 @@ export function mutateIssue(
       title,
       status: String(status.name),
     });
+    if (data.criteria !== undefined || data.reviewMode !== undefined)
+      setCriteria(database, issueId, actor, {
+        ...data,
+        criteria: data.criteria === undefined ? [] : data.criteria,
+      });
     runAutomations(database, teamId, issueId, "issue.created", actor);
     return { issue: issueRow(database, issueId) as JsonValue, _status: 201 };
   }
@@ -290,7 +296,7 @@ export function mutateIssue(
     return { ok: true };
   }
   const action = route.match(
-    /^\/api\/issues\/([^/]+)\/(restore|comments|evidence|attachments|relations)$/,
+    /^\/api\/issues\/([^/]+)\/(restore|comments|evidence|attachments|relations|criteria|verify)$/,
   );
   if (!action) return null;
   const issue = one(
@@ -300,6 +306,13 @@ export function mutateIssue(
   );
   if (!issue) fail("Issue not found");
   const issueId = Number(issue.id);
+  if (
+    method === "POST" &&
+    (action[2] === "criteria" || action[2] === "verify")
+  ) {
+    changeAcceptance(database, issueId, actor, action[2], data, stamp);
+    return { issue: issueRow(database, issueId) as JsonValue };
+  }
   if (action[2] === "restore" && method === "POST") {
     run(
       database,
@@ -578,6 +591,10 @@ export function issueRow(
     FROM work_evidence e JOIN actors a ON a.id=e.actor_id
     WHERE e.issue_id=? ORDER BY e.id`,
     issueId,
+  );
+  Object.assign(
+    output,
+    acceptance(database, issueId, result.assignee_id, output.evidence as Row[]),
   );
   output.attachments = rows(
     database,

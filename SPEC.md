@@ -34,6 +34,9 @@ Issues have a team, identifier, title, workflow status, and priority. Optional f
 - Lists, boards and issue details mark blocked issues. If A blocks B or B is blocked by A, the browser marks B while both issues are active and unarchived. It checks direct relations across teams before filters apply. The detail shows each blocker once. The indicator does not restrict workflow changes.
 - Issue details include append-only Work evidence for commits, tests, and artifacts. The browser shows the newest entry first. Each entry shows its type, reference, actor, date, and time. It also shows the result and summary when present.
 - In issue details, select Add evidence. Choose a type and enter a reference. The result and summary are optional. Saving evidence records the current actor and keeps the workflow status unchanged.
+- Acceptance criteria are optional. Each criterion describes one outcome. Editing or removing it retires its verification. Unchanged criteria keep their IDs and checks. The history retains earlier criteria and evidence.
+- Each verification links one criterion to work evidence on the same issue. A test requires a pass. A commit or artifact can have no result. A failure cannot support verification. A newer result for the same kind and reference supersedes the earlier evidence.
+- Self-review is the default. Independent review excludes the assignee and the evidence author. The reviewer, evidence and time are visible in issue details. Reopen a completed issue before editing its criteria.
 - Archive hides an issue from normal lists and search. Restore makes it available again. Comments and history remain stored.
 - Attachments must total no more than 3,000,000 bytes per upload. Empty files are rejected. Downloads use local attachment IDs.
 

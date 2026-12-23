@@ -69,6 +69,15 @@ An actor that follows an issue.
 **Work evidence**:
 An attributed reference that records a commit, test result, or artifact for an issue.
 
+**Acceptance criterion**:
+A testable outcome that an issue must satisfy.
+
+**Verification**:
+An actor’s confirmation that specific work evidence demonstrates an acceptance criterion.
+
+**Independent review**:
+Verification by an actor other than the issue assignee and the author of the selected work evidence.
+
 **Workflow status**:
 A state in a team's issue workflow.
 _Avoid_: Project status, state (when referring to an issue status)

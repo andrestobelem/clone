@@ -8,6 +8,10 @@ export interface ActionCommand {
 }
 
 export const fieldTypes: Readonly<Record<string, FieldType>> = {
+  criteria: "json",
+  reviewMode: "string",
+  criterionId: "string",
+  evidenceId: "integer",
   actorId: "integer",
   ifRevision: "integer",
   title: "string",
@@ -140,6 +144,8 @@ export const actions: Readonly<
       "POST",
       "/api/issues",
       [
+        "criteria",
+        "reviewMode",
         "title",
         "teamId",
         "description",
@@ -194,6 +200,18 @@ export const actions: Readonly<
       "/api/issues/{id}/restore",
       ["ifRevision"],
       ["ifRevision"],
+    ),
+    criteria: action(
+      "POST",
+      "/api/issues/{id}/criteria",
+      ["criteria", "reviewMode", "ifRevision"],
+      ["criteria", "ifRevision"],
+    ),
+    verify: action(
+      "POST",
+      "/api/issues/{id}/verify",
+      ["criterionId", "evidenceId", "ifRevision"],
+      ["criterionId", "evidenceId", "ifRevision"],
     ),
     claim: action(
       "POST",

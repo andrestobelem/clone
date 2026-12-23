@@ -108,7 +108,9 @@ function revisionTarget(
     ((method === "PATCH" && !agent[2]) || (method === "POST" && agent[2]))
   )
     return { table: "actors", key: "id", value: Number(agent[1]) };
-  const issue = route.match(/^\/api\/issues\/([^/]+)(?:\/(restore|claim))?$/);
+  const issue = route.match(
+    /^\/api\/issues\/([^/]+)(?:\/(restore|claim|criteria|verify))?$/,
+  );
   if (
     issue &&
     ((method === "POST" && issue[2]) ||

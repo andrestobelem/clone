@@ -99,3 +99,18 @@ The default bind address is `127.0.0.1`. `CLONE_HOST` can change it, but the app
 ## Distribution
 
 The root npm package contains the compiled TypeScript runtime and static UI. It does not download a platform executable. `npx @andrestobelem/clone@0.6.0` runs the package executable. `--local` selects `./.clone/`, and `--data-dir` selects an explicit directory.
+
+## Acceptance criteria
+
+Issue activity stores the ordered criteria and each verification. Read events in ID order. Keep a criterion ID only while its text stays in the list. Each verification refers to a criterion ID and an evidence ID from the same issue. Use a client that supports criteria for all writes. Earlier clients can read the snapshot but do not enforce these rules.
+
+### Constitutional check
+
+1. Pass. Criteria and checks stay in the selected workspace.
+2. Pass. Review uses local actors and evidence.
+3. Pass. HTTP, CLI and Batch use the same issue actions. Automation checks use the same completion rule.
+4. Pass. Each change records the actor. Independent review compares actor IDs and does not authenticate a person.
+5. Pass. Changes require the issue revision. A failed check rolls back the transaction before snapshot publication.
+6. Pass. Existing activity and evidence records preserve the history in format 3 snapshots.
+7. Pass. The checks support local issue review.
+8. Pass. Acceptance criteria and verification refer to work evidence in the glossary.

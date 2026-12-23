@@ -195,3 +195,12 @@ Constitutional check for project activity
 6. Pass. The snapshot format stays the same.
 7. Pass. The history supports local project review.
 8. Pass. Project and actor have their glossary meanings.
+
+## Acceptance criteria
+
+Issue creation accepts an optional `criteria` array of distinct, nonempty single-line strings. Set `reviewMode` to `self` (default) or `independent`. Issue details return the mode and each criterion with `id`, `text`, `verification` and `problem`. A null problem means the verification is valid. The verification includes `evidenceId`, `reviewerId`, `reviewer` and `verifiedAt`.
+
+- `POST /api/issues/IDENTIFIER/criteria` replaces the list. Supply `criteria`, `ifRevision` and optionally `reviewMode`. Omit the mode to keep it. An empty array removes all criteria. Unchanged text keeps the same criterion ID.
+- `POST /api/issues/IDENTIFIER/verify` requires `criterionId`, `evidenceId` and `ifRevision`. Use a current criterion and the latest evidence for its kind and reference on the same issue. Tests must pass. Failed evidence is invalid. In independent mode the reviewer must differ from the assignee and evidence author.
+
+Both actions use the selected actor, advance the issue revision and return the updated issue. The activity history retains previous definitions and checks. Clone records the reviewer's decision. It does not run a command or fetch an artifact.
