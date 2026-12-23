@@ -250,6 +250,52 @@ function renderIssues() {
     return '<section class="issue-group"><button class="group-head" data-action="toggle-group"><span class="group-chevron">⌄</span><i class="status-dot ' + statusClass(g.name) + '"></i><span>' + esc(g.name) + '</span><span class="group-count">' + g.issues.length + '</span></button><div class="group-rows">' + rows + '</div></section>';
   }).join("") + '</div>';
 }
+// Issue history is newest first. Consecutive completed statuses form one resolution.
+function completionTime(issue, statuses) {
+  if (issue.status_category !== "Completed") return null;
+  let completed = null;
+  for (const event of issue.activity) {
+    const payload = event.payload || {};
+    let status;
+    if (event.action === "automation_applied") {
+      const change = payload.changes?.find(item => item.field === "status_id");
+      if (!change) continue;
+      status = statuses.find(s => s.id === change.value);
+    } else if (["created", "updated", "claimed"].includes(event.action)) {
+      if (!payload.status && !payload.teamId) continue;
+      status = statuses.find(s => s.team_id === issue.team_id && s.name === payload.status);
+      if (!status && payload.teamId) return completed;
+    } else continue;
+    if (status?.category !== "Completed") break;
+    completed = Date.parse(event.action === "created" ? issue.created_at : event.created_at);
+  }
+  return completed;
+}
+
+function workMetrics(workspace, days, teamId, assigneeId, now = Date.now()) {
+  const start = now - days * 86400000;
+  const blocked = [], resolved = [];
+  let unknown = 0;
+  for (const issue of workspace.issues) {
+    if (issue.archived || (teamId && String(issue.team_id) !== teamId) ||
+        (assigneeId && String(issue.assignee_id) !== assigneeId)) continue;
+    if (workspace.blockers.has(issue.id)) blocked.push(issue);
+    if (issue.status_category !== "Completed") continue;
+    const end = completionTime(issue, workspace.statuses);
+    const created = Date.parse(issue.created_at);
+    if (!Number.isFinite(end) || !Number.isFinite(created) || end < created || end > now) {
+      unknown++;
+      continue;
+    }
+    if (end >= start) resolved.push({issue, end, duration:end - created});
+  }
+  resolved.sort((a,b) => a.duration - b.duration);
+  const middle = Math.floor(resolved.length / 2);
+  const median = !resolved.length ? null : resolved.length % 2 ? resolved[middle].duration :
+    (resolved[middle-1].duration + resolved[middle].duration) / 2;
+  return {blocked, resolved, median, unknown};
+}
+
 function activeBlockers(issues) {
   const active = new Map(issues.filter(i => !i.archived && !isClosed(i)).map(i => [i.id, i]));
   const blockers = new Map();

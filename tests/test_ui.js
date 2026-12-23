@@ -464,3 +464,35 @@ test('Inactive assignments use the inclusive threshold and the current agent onl
   })()`);
   assert.deepEqual(result, [[9,1],[9,1,6]]);
 });
+
+test('Work metrics use the last closure, preserve completed status changes and count missing dates', () => {
+  const {run} = model();
+  const statuses = [{id:1,team_id:1,name:'Done',category:'Completed'}, {id:2,team_id:1,name:'Released',category:'Completed'}, {id:3,team_id:1,name:'Todo',category:'Unstarted'}];
+  const update = (day,status) => ({action:'updated',created_at:'2026-01-'+day,payload:{status}});
+  const done = (id,activity) => ({...issue(id,'Done','Completed'),activity});
+  const items = [
+    done(1,[update('09','Released'),update('08','Done'),update('06','Todo'),update('03','Done')]),
+    done(2,[{action:'automation_applied',created_at:'2026-01-04',payload:{changes:[{field:'status_id',value:1}]}}]),
+    done(3,[update('03','Done')]), done(4,[]), {...done(5,[update('09','Done')]),archived:1},
+    {...done(6,[update('06','Done')]),status_category:'Started'},
+    done(7,[update('11','Done')]),done(8,[update('12','Done')])
+  ];
+  const metrics = run(`workMetrics({issues:${JSON.stringify(items)},statuses:${JSON.stringify(statuses)},blockers:new Map()},7,"","",Date.parse("2026-01-11"))`);
+  assert.deepEqual(metrics.resolved.map(r=>r.issue.id),[2,1,7]);
+  assert.equal(metrics.median,7*86400000);
+  assert.equal(metrics.unknown,2);
+  const even = run(`workMetrics({issues:${JSON.stringify(items.slice(0,2))},statuses:${JSON.stringify(statuses)},blockers:new Map()},7,"","",Date.parse("2026-01-11"))`);
+  assert.equal(even.median,5*86400000);
+});
+
+test('Work metrics count each blocked issue once across filters and keep empty medians distinct', () => {
+  const items = [issue(1,'Todo','Unstarted'),issue(2,'Todo','Unstarted'),issue(3,'Todo','Unstarted')];
+  items[0].relations = [2,3].map(id=>({relation_type:'blocked by',related_id:id}));
+  items[1].team_id = items[2].team_id = 2;
+  const {run} = model();
+  run(`data.issues=${JSON.stringify(items)}; data.blockers=activeBlockers(data.issues);`);
+  const metrics = run('workMetrics(data,7,"1","1")');
+  assert.deepEqual(metrics.blocked.map(i=>i.id),[1]);
+  assert.equal(metrics.median,null);
+  assert.deepEqual(run('workMetrics(data,90,"","2").blocked'),[]);
+});

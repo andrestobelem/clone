@@ -57,6 +57,12 @@ The share of a parent issue’s direct, non-archived sub-issues in the Completed
 **Issue dependency**:
 A direct relation between two issues. If A blocks B, B depends on A. The dependency remains visible when either issue closes.
 
+**Issue throughput**:
+The number of issues whose current period in the Completed workflow category started during a selected interval.
+
+**Resolution time**:
+The elapsed time from issue creation to the start of its current period in the Completed workflow category.
+
 **Blocked issue**:
 An active issue that depends on at least one other active issue through a direct blocking relation.
 
