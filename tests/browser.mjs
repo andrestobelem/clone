@@ -340,6 +340,72 @@ test("Agent workflows in Chromium", async (t) => {
           .waitFor();
       },
     );
+    await t.test(
+      "Inspect work metrics and open blocked work on mobile",
+      async () => {
+        const create = (title, status) =>
+          cli(
+            "issues",
+            "create",
+            "--team-id",
+            "1",
+            "--actor",
+            "1",
+            "--title",
+            title,
+            "--status",
+            status,
+            "--assignee-id",
+            String(b.id),
+          ).issue;
+        const closed = create("Completed <report>", "Done");
+        const waiting = create("Waiting on another team", "Todo");
+        cli(
+          "issues",
+          "relate",
+          waiting.identifier,
+          "--actor",
+          "1",
+          "--type",
+          "blocked by",
+          "--related-issue-id",
+          "PRO-241",
+        );
+        await page.clock.setFixedTime(
+          new Date(Date.parse(closed.created_at) + 10 * 86400000),
+        );
+        await page.goto(server.url + "/?metrics#work-metrics");
+        await button("Work metrics").click();
+        const choice = (name) => page.locator('[data-metric="' + name + '"]');
+        await choice("team").selectOption("1");
+        await choice("assignee").selectOption(String(b.id));
+        const totals = () =>
+          page.locator(".metric-cards strong").allTextContents();
+        assert.deepEqual(await totals(), ["1", "< 1 min", "1"]);
+        await button(new RegExp("^" + closed.identifier + " ·")).click();
+        await button("← Work metrics").click();
+        await choice("days").selectOption("7");
+        assert.deepEqual(await totals(), ["0", "—", "1"]);
+        await button(new RegExp("^" + waiting.identifier + " ·")).click();
+        await button("← Work metrics").click();
+        assert.equal(await choice("days").inputValue(), "7");
+        assert.equal(await choice("assignee").inputValue(), String(b.id));
+        cli(
+          "issues",
+          "update",
+          "PRO-241",
+          "--actor",
+          "1",
+          "--if-revision",
+          String(cli("issues", "show", "PRO-241").revision),
+          "--status",
+          "Done",
+        );
+        await button(/^Refresh$/).click();
+        await page.getByText("No blocked issues.").waitFor();
+        assert.deepEqual(await totals(), ["0", "—", "0"]);
+      },
+    );
     assert.deepEqual(errors, []);
     assert.equal(cli("doctor").healthy, true);
   } finally {

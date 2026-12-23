@@ -142,6 +142,7 @@ function renderPage() {
   detailsToggle.disabled = !selectedIssue;
   detailsToggle.setAttribute("aria-expanded", String(!!selectedIssue && issuePropertiesVisible));
   detailsToggle.setAttribute("aria-controls", "issue-properties");
+  if (currentPage === "Work metrics" && !selectedIssue) return renderWorkMetrics();
   if (currentPage === "Pending reviews" && !selectedIssue) return renderPendingReviews();
   if (currentPage === "Agent activity" && !selectedIssue && !selectedProject) return renderAgentActivity();
   if (!data.teams.length && !["Settings","Inbox","Archive","Projects","Views"].includes(currentPage)) {
@@ -504,7 +505,7 @@ async function claimIssue(button) {
 function renderIssueDetail() {
   const i = data.issues.find(x => x.identifier === selectedIssue);
   if (!i) { selectedIssue = null; return renderPage(); }
-  content.innerHTML = '<div class="detail-page"><div class="detail-top"><button class="quiet-button" data-action="back">← ' + (["Agent activity","Pending reviews"].includes(currentPage) ? currentPage : "Issues") + '</button><span class="issue-id">' + esc(i.identifier) + '</span><div class="spacer"></div><button class="quiet-button" data-action="archive-issue">Archive</button><button class="quiet-button" aria-label="Issue actions" data-action="issue-menu">···</button></div>' + claimButton(i) + blockedBadge(i, true) + '<input class="detail-title" aria-label="Issue title" data-issue-field="title" value="' + esc(i.title) + '"/><textarea class="detail-description" aria-label="Issue description" data-issue-field="description" placeholder="Add a description...">' + esc(i.description) + '</textarea><div id="issue-properties"' + (issuePropertiesVisible ? '' : ' class="hidden"') + '><div class="property-grid">' + propertySelect("Status", "status", statuses(i.team_id).map(s=>s.name),i.status) + propertySelect("Priority","priority",PRIORITIES,priorityName(i.priority)) + propertySelect("Assignee","assigneeId",[{value:"",label:"Unassigned"},...actorOptions(i.assignee_id)],i.assignee_id) + '<div class="property-control"><span>Team</span><strong>'+esc(i.team_name)+'</strong></div>' + propertySelect("Project","projectId",[{value:"",label:"No project"},...projectOptionsForTeam(i.team_id)],i.project_id) + propertySelect("Cycle","cycleId",[{value:"",label:"No cycle"},...data.cycles.filter(c=>c.team_id===i.team_id).map(c=>({value:c.id,label:c.name}))],i.cycle_id) + propertySelect("Estimate","estimate",["","1","2","3","5","8","13"],i.estimate||"") + propertyInput("Due date","dueDate",i.due_date||"","date") + '</div><section class="detail-section"><h3>Labels</h3><div class="chips">' + i.labels.map(l=>'<span class="label-chip" style="--label-color:' + esc(l.color) + '">' + esc(l.name) + '</span>').join("") + '<button class="tiny-button" data-action="issue-labels">＋ Add label</button></div></section></div>' + '<section class="detail-section"><div class="section-heading"><h3>Attachments</h3><button class="tiny-button" data-action="add-attachments">＋ Attach</button><input id="issue-file-picker" class="hidden" type="file" multiple></div>' + i.attachments.map(a=>'<a class="attachment-row" href="/api/attachments/'+a.id+'" download>'+esc(a.name)+' <small>'+Math.ceil(a.size/1024)+' KB</small></a>').join("") + '</section>' + detailRelated("Relations",issueRelations(i.relations),"add-relation") + detailRelated("Sub-issues",i.subissues.map(child => issueSummaryRow(child)).join(""),"add-subissue", subIssueProgress(i.subissues)) + acceptanceSection(i) + workEvidence(i.evidence) + '<section class="detail-section"><h3>Activity</h3><form id="comment-form"><textarea name="body" aria-label="Comment" placeholder="Leave a comment…" required></textarea><button class="primary-button">Comment</button></form>' + i.comments.map(c=>'<div class="activity-item">' + avatar(c.author,c.avatar_color) + '<div><b>' + esc(c.author) + '</b><p>' + esc(c.body) + '</p><small>' + esc(new Date(c.created_at).toLocaleString()) + '</small></div></div>').join("") + i.activity.map(a=>'<div class="activity-item"><span class="activity-dot"></span><div><b>' + esc(a.actor||"Workspace") + '</b><p>' + esc(a.action.replaceAll("_"," ")) + '</p><small>' + esc(new Date(a.created_at).toLocaleString()) + '</small></div></div>').join("") + '</section><footer class="detail-actions"><button class="tiny-button" data-action="add-relation">Link issue</button><button class="tiny-button" data-action="add-subissue">Add sub-issue</button><button class="tiny-button" data-action="subscribe">' + (i.subscribers.some(m=>m.id===data.currentActorId)?"Unsubscribe":"Subscribe") + '</button></footer></div>';
+  content.innerHTML = '<div class="detail-page"><div class="detail-top"><button class="quiet-button" data-action="back">← ' + (["Agent activity","Pending reviews","Work metrics"].includes(currentPage) ? currentPage : "Issues") + '</button><span class="issue-id">' + esc(i.identifier) + '</span><div class="spacer"></div><button class="quiet-button" data-action="archive-issue">Archive</button><button class="quiet-button" aria-label="Issue actions" data-action="issue-menu">···</button></div>' + claimButton(i) + blockedBadge(i, true) + '<input class="detail-title" aria-label="Issue title" data-issue-field="title" value="' + esc(i.title) + '"/><textarea class="detail-description" aria-label="Issue description" data-issue-field="description" placeholder="Add a description...">' + esc(i.description) + '</textarea><div id="issue-properties"' + (issuePropertiesVisible ? '' : ' class="hidden"') + '><div class="property-grid">' + propertySelect("Status", "status", statuses(i.team_id).map(s=>s.name),i.status) + propertySelect("Priority","priority",PRIORITIES,priorityName(i.priority)) + propertySelect("Assignee","assigneeId",[{value:"",label:"Unassigned"},...actorOptions(i.assignee_id)],i.assignee_id) + '<div class="property-control"><span>Team</span><strong>'+esc(i.team_name)+'</strong></div>' + propertySelect("Project","projectId",[{value:"",label:"No project"},...projectOptionsForTeam(i.team_id)],i.project_id) + propertySelect("Cycle","cycleId",[{value:"",label:"No cycle"},...data.cycles.filter(c=>c.team_id===i.team_id).map(c=>({value:c.id,label:c.name}))],i.cycle_id) + propertySelect("Estimate","estimate",["","1","2","3","5","8","13"],i.estimate||"") + propertyInput("Due date","dueDate",i.due_date||"","date") + '</div><section class="detail-section"><h3>Labels</h3><div class="chips">' + i.labels.map(l=>'<span class="label-chip" style="--label-color:' + esc(l.color) + '">' + esc(l.name) + '</span>').join("") + '<button class="tiny-button" data-action="issue-labels">＋ Add label</button></div></section></div>' + '<section class="detail-section"><div class="section-heading"><h3>Attachments</h3><button class="tiny-button" data-action="add-attachments">＋ Attach</button><input id="issue-file-picker" class="hidden" type="file" multiple></div>' + i.attachments.map(a=>'<a class="attachment-row" href="/api/attachments/'+a.id+'" download>'+esc(a.name)+' <small>'+Math.ceil(a.size/1024)+' KB</small></a>').join("") + '</section>' + detailRelated("Relations",issueRelations(i.relations),"add-relation") + detailRelated("Sub-issues",i.subissues.map(child => issueSummaryRow(child)).join(""),"add-subissue", subIssueProgress(i.subissues)) + acceptanceSection(i) + workEvidence(i.evidence) + '<section class="detail-section"><h3>Activity</h3><form id="comment-form"><textarea name="body" aria-label="Comment" placeholder="Leave a comment…" required></textarea><button class="primary-button">Comment</button></form>' + i.comments.map(c=>'<div class="activity-item">' + avatar(c.author,c.avatar_color) + '<div><b>' + esc(c.author) + '</b><p>' + esc(c.body) + '</p><small>' + esc(new Date(c.created_at).toLocaleString()) + '</small></div></div>').join("") + i.activity.map(a=>'<div class="activity-item"><span class="activity-dot"></span><div><b>' + esc(a.actor||"Workspace") + '</b><p>' + esc(a.action.replaceAll("_"," ")) + '</p><small>' + esc(new Date(a.created_at).toLocaleString()) + '</small></div></div>').join("") + '</section><footer class="detail-actions"><button class="tiny-button" data-action="add-relation">Link issue</button><button class="tiny-button" data-action="add-subissue">Add sub-issue</button><button class="tiny-button" data-action="subscribe">' + (i.subscribers.some(m=>m.id===data.currentActorId)?"Unsubscribe":"Subscribe") + '</button></footer></div>';
 }
 function propertySelect(label,key,list,value) { return '<label class="property-control"><span>' + esc(label) + '</span>' + select(key,list,value) + '</label>'; }
 function propertyInput(label,key,value,type) { return '<label class="property-control"><span>' + esc(label) + '</span><input data-issue-field="' + key + '" type="' + type + '" value="' + esc(value) + '"></label>'; }
@@ -638,6 +639,43 @@ function activityRow({agent, type, record, archived, item, evidence}) {
     '<time datetime="' + esc(item.created_at) + '">' + esc(new Date(item.created_at).toLocaleString()) + '</time></div>' +
     target + (evidence ? '<code>' + esc(item.reference) + '</code>' : '') +
     (description ? '<p>' + esc(description) + '</p>' : '') + '</li>';
+}
+
+const metricFilters = {days:"30", team:"", assignee:""};
+
+function resolutionDuration(ms) {
+  if (ms === null) return "—";
+  if (ms < 60000) return "< 1 min";
+  const minutes = Math.floor(ms / 60000);
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return Math.floor(hours / 24) + "d " + (hours % 24) + "h";
+  return hours ? hours + "h " + (minutes % 60) + "m" : minutes + " min";
+}
+
+function renderWorkMetrics() {
+  const {days, team, assignee} = metricFilters;
+  const {resolved, blocked, median, unknown} = workMetrics(data, Number(days), team, assignee);
+  const filter = (label, name, choices, all) => field(label, select(name, choices, metricFilters[name], all, 'data-metric="' + name + '"'));
+  const controls = filter("Period", "days", [7,30,90].map(n => ({value:n,label:"Last " + n + " days"}))) +
+    filter("Team", "team", data.teams.map(t => ({value:t.id,label:t.name})), "All teams") +
+    filter("Assignee", "assignee", [{value:"null",label:"Unassigned"},...data.actors.map(a => ({value:a.id,label:actorLabel(a)}))], "All assignees");
+  const card = (title,value,definition) => '<section><h3>' + title + '</h3><strong>' + esc(value) +
+    '</strong><small class="muted">' + definition + '</small></section>';
+  const row = (issue, detail) => '<li><button class="activity-target" data-issue-id="' + esc(issue.id) + '">' +
+    esc(issue.identifier + " · " + issue.title) + '</button><small class="muted">' +
+    esc([issue.team_name,issue.assignee || "Unassigned",detail].join(" · ")) + '</small></li>';
+  const list = (title, rows, empty) => '<section class="detail-section"><h3>' + title + '</h3>' +
+    (rows.length ? '<ul class="evidence-list">' + rows.join("") + '</ul>' : '<p class="muted">' + empty + '</p>') + '</section>';
+  content.innerHTML = '<section class="agent-activity work-metrics"><div class="activity-filters">' + controls +
+    '<button class="secondary-button" data-action="refresh-metrics">Refresh</button></div>' +
+    '<div class="metric-cards">' +
+    card("Throughput",resolved.length,"Issues still completed after their latest closure in the last " + days + " days.") +
+    card("Median resolution time",resolutionDuration(median),"Time from creation to that closure, including time before a reopening.") +
+    card("Blocked now",blocked.length,"Open issues with at least one active blocker, regardless of period.") +
+    '</div><p class="muted">Uses current teams and assignees. Archived issues are excluded.' +
+    (unknown ? " Completed issues excluded because dates are missing or invalid: " + unknown + "." : "") + '</p>' +
+    list("Blocked issues",blocked.map(i => row(i,"Blocked by " + [...data.blockers.get(i.id)].join(", "))),"No blocked issues.") +
+    list("Completed issues",resolved.sort((a,b) => b.end - a.end).map(r => row(r.issue,new Date(r.end).toLocaleString() + " · " + resolutionDuration(r.duration))),"No recorded closures in this period.") + '</section>';
 }
 
 function pendingReviews(issues) {
@@ -898,6 +936,7 @@ const ACTION_HANDLERS = {
   "add-milestone": () => openSimpleModal("milestone"),
   "add-project-update": () => openSimpleModal("project-update"),
   "add-dependency": () => openSimpleModal("dependency"),
+  "refresh-metrics": () => refresh(),
   "refresh-reviews": () => refresh(),
   "refresh-activity": () => refresh(),
   "more-activity": () => { activityLimit += 50; renderAgentActivity(); },
@@ -1044,6 +1083,12 @@ content.addEventListener("submit",async event=>{const form=event.target.closest(
 modalLayer.addEventListener("submit",async event=>{const form=event.target.closest("form");if(!form)return;event.preventDefault();try{await submitForm(form);}catch(error){report(error);}});
 content.addEventListener("change",async event=>{
   const target=event.target;
+  if (target.dataset.metric && Object.hasOwn(metricFilters, target.dataset.metric)) {
+    metricFilters[target.dataset.metric] = target.value;
+    renderWorkMetrics();
+    $('[data-metric="' + target.dataset.metric + '"]').focus();
+    return;
+  }
   if (target.id === "inactivity-hours") {
     if (!target.reportValidity() || !Number.isSafeInteger(target.valueAsNumber)) {
       target.value = inactivityHours();
@@ -1122,7 +1167,7 @@ document.addEventListener("keydown",event=>{
   else if(!typing&&modalLayer.classList.contains("hidden")&&commandLayer.classList.contains("hidden")&&event.key.toLowerCase()==="c"){event.preventDefault();openIssueModal({teamId:activeTeamId});}
 });
 async function boot(){
-  try{data=await api("/api/bootstrap");normalizeData();const savedTeam=Number(localStorage.getItem("clone-team"));if(data.teams.some(t=>t.id===savedTeam))activeTeamId=savedTeam;const pages={"pending-reviews":"Pending reviews","agent-activity":"Agent activity",inbox:"Inbox","my-issues":"My issues",projects:"Projects",views:"Views",home:"Home",issues:"Issues","team-projects":"Team projects","team-views":"Team views",members:"Members",cycles:"Cycles",settings:"Settings",triage:"Triage",archive:"Archive"};const route=decodeURIComponent(location.hash.slice(1));if(route.startsWith("view-")){const view=data.views.find(v=>v.id===Number(route.slice(5)));if(view){updateShell();return applyView(view);}}const routePage=pages[route];const savedPage=localStorage.getItem("clone-page");const homePage=(data.settings.preferences||{}).defaultHome||"Issues";if(routePage)currentPage=routePage;else if(savedPage&&Object.values(pages).includes(savedPage))currentPage=savedPage;else if(Object.values(pages).includes(homePage))currentPage=homePage;updateShell();renderPage();}
+  try{data=await api("/api/bootstrap");normalizeData();const savedTeam=Number(localStorage.getItem("clone-team"));if(data.teams.some(t=>t.id===savedTeam))activeTeamId=savedTeam;const pages={"work-metrics":"Work metrics","pending-reviews":"Pending reviews","agent-activity":"Agent activity",inbox:"Inbox","my-issues":"My issues",projects:"Projects",views:"Views",home:"Home",issues:"Issues","team-projects":"Team projects","team-views":"Team views",members:"Members",cycles:"Cycles",settings:"Settings",triage:"Triage",archive:"Archive"};const route=decodeURIComponent(location.hash.slice(1));if(route.startsWith("view-")){const view=data.views.find(v=>v.id===Number(route.slice(5)));if(view){updateShell();return applyView(view);}}const routePage=pages[route];const savedPage=localStorage.getItem("clone-page");const homePage=(data.settings.preferences||{}).defaultHome||"Issues";if(routePage)currentPage=routePage;else if(savedPage&&Object.values(pages).includes(savedPage))currentPage=savedPage;else if(Object.values(pages).includes(homePage))currentPage=homePage;updateShell();renderPage();}
   catch(error){content.innerHTML='<div class="empty-state"><h2>Could not connect to Clone</h2><p>Start Clone, then reload this page.</p></div>';report(error);}
 }
 boot();

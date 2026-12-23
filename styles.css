@@ -183,3 +183,10 @@ body{min-width:360px}
 @media (max-width: 600px) {
   .criteria-list li { flex-wrap: wrap; }
 }
+
+.metric-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; }
+.metric-cards section { padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.metric-cards h3 { margin: 0; font-size: 13px; }
+.metric-cards strong { display: block; margin: 8px 0; font-size: 24px; font-variant-numeric: tabular-nums; }
+.work-metrics small { display: block; line-height: 1.5; margin-top: 4px; }
+.work-metrics .activity-filters label { min-width: 0; }
