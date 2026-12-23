@@ -7,12 +7,12 @@ const commandModes = document.querySelectorAll("[data-mode]");
 const commandOptions = {
   global: {
     label: "Use one workspace from any folder",
-    command: "npx @andrestobelem/clone@0.6.0",
+    command: "npx @andrestobelem/clone@0.7.0",
     notes: ["Stores data in your user directory", "Available from any folder"],
   },
   local: {
     label: "Use one workspace for this repository",
-    command: "npx @andrestobelem/clone@0.6.0 --local",
+    command: "npx @andrestobelem/clone@0.7.0 --local",
     notes: ["Creates ./.clone/", "Separate workspace per repository", "Ignore .clone/ in Git"],
   },
 };
