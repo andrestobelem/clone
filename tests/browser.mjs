@@ -283,6 +283,63 @@ test("Agent workflows in Chromium", async (t) => {
         assert.deepEqual(await references.allTextContents(), ["build failed"]);
       },
     );
+    await t.test(
+      "Inspect inactive assignments and retain the local threshold",
+      async () => {
+        const issue = cli(
+          "issues",
+          "create",
+          "--team-id",
+          "1",
+          "--title",
+          "Waiting for review",
+          "--actor",
+          "1",
+          "--assignee-id",
+          String(b.id),
+        ).issue;
+        const since = Date.parse(issue.created_at);
+        await page.clock.setFixedTime(new Date(since + 5 * 3600000));
+        await page.goto(server.url + "/?inactive#agent-activity");
+        const show = page.getByRole("combobox", { name: "Show" });
+        await page
+          .getByRole("combobox", { name: "Agent", exact: true })
+          .selectOption(String(b.id));
+        await show.selectOption("inactive");
+        const hours = page.getByRole("spinbutton", { name: /Inactive for/ });
+        assert.equal(await hours.inputValue(), "24");
+        await page
+          .getByText("No open assignments meet this threshold.")
+          .waitFor();
+        await hours.fill("5");
+        await hours.press("Tab");
+        await page.getByText("5h inactive").waitFor();
+        await page.getByText(/No agent activity · Assigned/).waitFor();
+        await button(new RegExp("^" + issue.identifier + " ·")).click();
+        await button("← Agent activity").click();
+        assert.equal(await show.inputValue(), "inactive");
+        cli(
+          "issues",
+          "comment",
+          issue.identifier,
+          "--actor",
+          String(b.id),
+          "--body",
+          "Review started",
+        );
+        await page.reload();
+        await show.selectOption("inactive");
+        assert.equal(await hours.inputValue(), "5");
+        await page.clock.setFixedTime(new Date(since + 10 * 3600000));
+        await button(/^Refresh$/).click();
+        await page.getByText(/Last activity · commented/).waitFor();
+        await page.clock.setFixedTime(new Date(since + 3600000));
+        await button(/^Refresh$/).click();
+        await page
+          .getByText("No open assignments meet this threshold.")
+          .waitFor();
+      },
+    );
     assert.deepEqual(errors, []);
     assert.equal(cli("doctor").healthy, true);
   } finally {

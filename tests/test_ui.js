@@ -449,3 +449,18 @@ test('Pending reviews include other teams and exclude inactive or verified work'
     ]).map(i => i.id);
   })()`), [1,2]);
 });
+
+test('Inactive assignments use the inclusive threshold and the current agent only', () => {
+  const {run} = model();
+  const result = run(`(() => {
+    const base = {assignee_id:7, agentAssignment:{assignedAt:"2026-01-01T00:00:00Z",lastActivity:null}};
+    const items = [{...base,id:1},{...base,id:2,archived:1},{...base,id:3,status_category:"Completed"},
+      {...base,id:4,status_category:"Canceled"},{...base,id:5,status_category:"Duplicate"},
+      {...base,id:6,assignee_id:8},{id:7,agentAssignment:null},
+      {...base,id:8,agentAssignment:{...base.agentAssignment,lastActivity:{created_at:"2026-01-01T01:00:00Z"}}},
+      {...base,id:9,agentAssignment:{assignedAt:"2025-12-31T12:00:00Z"}}];
+    const ids = agent => inactiveAssignments(items,agent,24,Date.parse("2026-01-02T00:00:00Z")).map(e=>e.issue.id);
+    return [ids("7"),ids("")];
+  })()`);
+  assert.deepEqual(result, [[9,1],[9,1,6]]);
+});

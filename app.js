@@ -615,18 +615,49 @@ function renderPendingReviews() {
     ')</h2><button class="secondary-button" data-action="refresh-reviews">Refresh</button></div>' +
     (rows || '<p class="muted">No pending reviews across teams.</p>') + '</section>';
 }
+function inactivityHours() {
+  const hours = Number(localStorage.getItem("clone-inactivity-hours"));
+  return Number.isSafeInteger(hours) && hours > 0 ? hours : 24;
+}
+
+function inactiveAssignments(issues, agentId, hours, now = Date.now()) {
+  const entries = [];
+  for (const issue of issues) {
+    if (!issue.agentAssignment || issue.archived || isClosed(issue)) continue;
+    if (agentId && String(issue.assignee_id) !== agentId) continue;
+    const {lastActivity, assignedAt} = issue.agentAssignment;
+    const since = lastActivity?.created_at ?? assignedAt;
+    const elapsed = now - Date.parse(since);
+    if (elapsed >= hours * 3600000) entries.push({issue, since, elapsed, lastActivity});
+  }
+  return entries.sort((a,b) => b.elapsed - a.elapsed || a.issue.id - b.issue.id);
+}
+
+function inactiveAssignmentRow({issue, since, elapsed, lastActivity}) {
+  const hours = Math.floor(elapsed / 3600000);
+  const age = hours >= 24 ? Math.floor(hours / 24) + "d " + (hours % 24) + "h" : hours + "h";
+  const label = lastActivity ? "Last activity · " + lastActivity.action.replaceAll("_", " ") : "No agent activity · Assigned";
+  return '<li><div class="evidence-meta"><strong>' + esc(issue.assignee) + '</strong><span>' + esc(issue.status) +
+    '</span><strong>' + age + ' inactive</strong></div><button class="activity-target" data-issue-id="' + esc(issue.id) + '">' +
+    esc(issue.identifier + " · " + issue.title) + '</button><small class="muted">' + esc(label) +
+    ' · <time datetime="' + esc(since) + '">' + esc(new Date(since).toLocaleString()) + '</time></small></li>';
+}
+
 function renderAgentActivity() {
   const agents = data.actors.filter(a => a.kind === "agent").map(a => ({
     value:a.id, label:a.name + " · " + a.key + (a.active ? "" : " (inactive)")
   }));
-  const entries = agentActivity(data, activityAgent, activityFilter);
+  const inactive = activityFilter === "inactive";
+  const hours = inactive ? inactivityHours() : null;
+  const entries = inactive ? inactiveAssignments(data.issues, activityAgent, hours) : agentActivity(data, activityAgent, activityFilter);
   const filters = field("Agent", select("agent",agents,activityAgent,"All agents",'id="activity-agent"')) +
-    field("Show", select("activity",[{value:"evidence",label:"Work evidence"},{value:"failed",label:"Failed tests"}],
-      activityFilter,"All activity",'id="activity-filter"'));
-  const empty = agents.length ? "No activity matches these filters." : "No agents registered yet.";
+    field("Show", select("activity",[{value:"evidence",label:"Work evidence"},{value:"failed",label:"Failed tests"},{value:"inactive",label:"Inactive assignments"}],
+      activityFilter,"All activity",'id="activity-filter"')) +
+    (inactive ? field("Inactive for at least (hours)", input("hours", hours, "", "number", 'id="inactivity-hours" min="1" step="1" required')) : "");
+  const empty = inactive ? "No open assignments meet this threshold." : agents.length ? "No activity matches these filters." : "No agents registered yet.";
   content.innerHTML = '<section class="agent-activity"><div class="activity-filters">' + filters +
     '<button class="secondary-button" data-action="refresh-activity">Refresh</button></div>' +
-    (entries.length ? '<ol class="evidence-list">' + entries.slice(0,activityLimit).map(activityRow).join("") + '</ol>' :
+    (entries.length ? '<ol class="evidence-list">' + entries.slice(0,activityLimit).map(inactive ? inactiveAssignmentRow : activityRow).join("") + '</ol>' :
       '<p class="muted">' + empty + '</p>') +
     (entries.length > activityLimit ? '<button class="secondary-button" data-action="more-activity">Show more</button>' : '') + '</section>';
 }
@@ -967,6 +998,17 @@ content.addEventListener("submit",async event=>{const form=event.target.closest(
 modalLayer.addEventListener("submit",async event=>{const form=event.target.closest("form");if(!form)return;event.preventDefault();try{await submitForm(form);}catch(error){report(error);}});
 content.addEventListener("change",async event=>{
   const target=event.target;
+  if (target.id === "inactivity-hours") {
+    if (!target.reportValidity() || !Number.isSafeInteger(target.valueAsNumber)) {
+      target.value = inactivityHours();
+      return;
+    }
+    localStorage.setItem("clone-inactivity-hours", String(target.valueAsNumber));
+    activityLimit = 50;
+    renderAgentActivity();
+    $("#inactivity-hours").focus();
+    return;
+  }
   if (target.id === "activity-agent" || target.id === "activity-filter") {
     if (target.id === "activity-agent") activityAgent = target.value;
     else activityFilter = target.value;
