@@ -32,6 +32,22 @@ import {
   updateColumns,
 } from "./workspace-helpers.js";
 
+// The outer query must use the issues table without an alias.
+export function availabilityCondition(mode: "available" | "blocked"): string {
+  const activeStatuses =
+    "SELECT id FROM issue_statuses WHERE category NOT IN ('Completed','Canceled','Duplicate')";
+  return `issues.archived=0 AND issues.status_id IN (${activeStatuses})
+    AND ${mode === "available" ? "NOT " : ""}EXISTS (
+      SELECT 1 FROM issue_relations r
+      JOIN issues blocker ON blocker.id=CASE r.relation_type
+        WHEN 'blocks' THEN r.issue_id ELSE r.related_issue_id END
+      WHERE ((r.relation_type='blocks' AND r.related_issue_id=issues.id)
+          OR (r.relation_type='blocked by' AND r.issue_id=issues.id))
+        AND blocker.id<>issues.id AND blocker.archived=0
+        AND blocker.status_id IN (${activeStatuses})
+    )`;
+}
+
 export type AutomationRunner = (
   database: Database,
   teamId: number,

@@ -209,3 +209,24 @@ Use `[]` to clear list relationships. A label or subscriber update records activ
 Read `relation_type` from the perspective of the issue you requested. For example, if A blocks B, `issues show` returns `blocks` for A and `blocked by` for B. Record the dependency once.
 
 Use these summaries to review progress without reading each issue's full history. A summary is current at read time; later writes still require revision checks. Clone does not automatically close a parent or enforce dependency status.
+
+## Find available issues
+
+Use `issues list --availability available` for active issues without active blockers or `--availability blocked` for active issues with a blocker. Both exclude archived and closed issues, even with `--all`. Add `--unassigned` to exclude assigned issues. Do not combine it with `--assignee-id`. The filters apply before pagination.
+
+```sh
+node bin/clone.js --local issues list --availability available --unassigned --status Todo --json
+```
+
+The result includes each issue identifier and revision. Check the next cursor for more results.
+
+### Constitutional check for availability and claims
+
+1. Pass. Records stay in the selected workspace.
+2. Pass. Local SQLite resolves dependencies across teams.
+3. Pass. The CLI uses the browser availability rules. The CLI and API share the claim action.
+4. Pass. The selected actor becomes the assignee and receives attribution in history.
+5. Pass. The existing transaction checks the revision and blockers, then publishes the snapshot. A rejected claim rolls back.
+6. Pass. Existing issue, activity and snapshot formats suffice.
+7. Pass. Agents can find and take local work without a service.
+8. Pass. Availability and assignment keep their separate meanings.

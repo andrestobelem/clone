@@ -465,6 +465,8 @@ export const actions: Readonly<
 
 export const listFilters: Readonly<Record<string, readonly string[]>> = {
   issues: [
+    "availability",
+    "unassigned",
     "teamId",
     "projectId",
     "assigneeId",

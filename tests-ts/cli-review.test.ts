@@ -151,3 +151,14 @@ describe("reviewed CLI contracts", () => {
     });
   });
 });
+
+it("rejects conflicting assignment filters and unknown availability", async () => {
+  const { database } = fixture();
+  for (const flags of [
+    ["--availability", "unknown"],
+    ["--unassigned", "--assignee-id", "1"],
+    ["--unassigned=false"],
+  ]) {
+    expect((await cli(database, "issues", "list", ...flags)).code).toBe(2);
+  }
+});

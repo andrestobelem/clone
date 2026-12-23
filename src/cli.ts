@@ -10,6 +10,7 @@ import {
   RelationshipConflictError,
   StorageError,
 } from "./errors.js";
+import { availabilityCondition } from "./issues.js";
 import { defaultDataDirectory, storagePaths } from "./paths.js";
 import { priorities } from "./schema.js";
 import { startServer } from "./server.js";
@@ -348,6 +349,21 @@ function listResources(
     if (columns.has("archived")) conditions.push("archived=0");
     if (columns.has("active")) conditions.push("active=1");
   }
+  if (parsed.command === "issues") {
+    const { availability, unassigned, assigneeId } = parsed.options;
+    if (availability !== undefined) {
+      if (availability !== "available" && availability !== "blocked")
+        throw new InvalidInputError(
+          "--availability must be available or blocked",
+        );
+      conditions.push(availabilityCondition(availability));
+    }
+    if (unassigned) {
+      if (assigneeId !== undefined)
+        throw new InvalidInputError("Use either --unassigned or --assignee-id");
+      conditions.push("assignee_id IS NULL");
+    }
+  }
   const directFilters: Array<[string, string]> = [
     ["teamId", "team_id"],
     ["projectId", "project_id"],
@@ -502,6 +518,12 @@ function parseArguments(argv: string[]): Parsed {
     const rawKey = separator < 0 ? option : option.slice(0, separator);
     const inline = separator < 0 ? undefined : option.slice(separator + 1);
     const key = camel(rawKey!);
+    if (key === "unassigned") {
+      if (inline !== undefined)
+        throw new InvalidInputError("--unassigned does not take a value");
+      options.unassigned = true;
+      continue;
+    }
     if (
       ["json", "all", "demo", "dryRun", "force", "local", "noOpen"].includes(
         key,
@@ -1088,7 +1110,9 @@ function describe(pathPrefix: readonly string[], resolvedDatabase: string) {
             argument(
               field,
               [`--${kebab(field)}`],
-              fieldTypes[field] ?? "string",
+              field === "unassigned"
+                ? "boolean"
+                : (fieldTypes[field] ?? "string"),
               false,
             ),
           ),
