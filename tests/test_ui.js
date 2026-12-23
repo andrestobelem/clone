@@ -260,3 +260,13 @@ test('Issue summaries show the workflow status and assignee from the detail resp
   assert.match(url, /example.org.*a&amp;b/);
   assert.doesNotMatch(url, /Unassigned|button/);
 });
+
+test('Active relations open the related issue across teams by issue ID', () => {
+  const m = model();
+  const row = m.run('relationRow({id:7,related_id:42,related_identifier:"DEV-42",related_archived:0,relation_type:"blocks",related_title:"Build",related_status:"Todo",related_assignee:"Jordan"})');
+  assert.match(row, /<button .*data-issue-id="42"/);
+  m.run('data.issues=[{id:42,identifier:"DEV-42",team_id:2}]; renderPage=()=>{}; void 0;');
+  const target = row.match(/data-issue-id="(\d+)"/)[1];
+  m.run(`selectIssue("${target}")`);
+  assert.equal(m.run('selectedIssue'), 'DEV-42');
+});

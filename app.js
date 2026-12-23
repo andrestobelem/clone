@@ -316,7 +316,7 @@ function issueSummaryRow(issue, relationType = "") {
   const label = prefix + esc(issue.identifier) + " · " + esc(issue.title);
   const status = (issue.archived ? "Archived · " : "") + esc(issue.status);
   const row = '<span>' + label + '</span><span>' + status + '</span><span>' + esc(issue.assignee ?? "Unassigned") + '</span>';
-  if (relationType) return '<div class="relation-line issue-summary">' + row + '</div>';
+  if (issue.archived) return '<div class="relation-line issue-summary">' + row + '</div>';
   return '<button class="link-row issue-summary" data-issue-id="' + esc(issue.id) + '">' + row + '</button>';
 }
 function relationRow(relation) {
