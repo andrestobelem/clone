@@ -157,3 +157,6 @@ body{min-width:360px}
 .evidence-result.fail { color: #942f23; background: #fce7e4; }
 .evidence-list p { white-space: pre-wrap; margin: 5px 0 0; line-height: 1.5; }
 .evidence-note { grid-column: 1 / -1; }
+
+.relation-group h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; }
+.relation-group .relation-line { overflow-wrap: anywhere; }

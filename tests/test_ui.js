@@ -376,3 +376,17 @@ test('A failed refresh after a successful write does not submit evidence again',
   await m.runAsync(save);
   assert.equal(writes,1);
 });
+
+test('Issue details separate blockers, dependent issues and external references', () => {
+  const m = model();
+  const relations = [
+    {relation_type:'blocks',related_id:8,related_identifier:'DEV-8',related_title:'Deploy',related_status:'Todo'},
+    {relation_type:'blocked by',related_id:3,related_identifier:'OPS-3',related_title:'Build',related_status:'Done',related_archived:1},
+    {relation_type:'blocks',related_id:null,url:'https://example.org'}
+  ];
+  const html = m.run(`issueRelations(${JSON.stringify(relations)})`);
+  assert.match(html, /Blocked by \(1\).*OPS-3 · Build.*Archived · Done.*Blocks \(1\).*data-issue-id="8".*DEV-8 · Deploy.*Other relations \(1\).*blocks · https:\/\/example.org/);
+  assert.doesNotMatch(html, /data-issue-id="3"/);
+  assert.equal(m.run('issueRelations([])'), '');
+  assert.doesNotMatch(m.run('issueRelations([{relation_type:"reference",url:"https://example.org"}])'), /<h4>/);
+});
