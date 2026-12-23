@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, execFile } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
 import { action, cleanupDirectories, emptyWorkspace } from "./helpers.js";
 import type { JsonObject, Row } from "../src/types.js";
@@ -81,4 +81,125 @@ it("filters direct blockers across teams before pagination and keeps assignment 
     ifRevision: 1,
   });
   expect(list("--availability", "blocked").items).toEqual([]);
+});
+
+it("allows exactly one concurrent CLI claim and lets the winner take other work", async () => {
+  const { paths, args, create } = fixture();
+  const actors = ["builder", "reviewer"].map((key) =>
+    Number(
+      (action(paths, "POST", "/api/agents", { name: key, key }).agent as Row)
+        .id,
+    ),
+  );
+  const first = create("Concurrent");
+  const claim = (id: string, actor: number) =>
+    new Promise<{ code: number; body: JsonObject }>((resolve, reject) => {
+      execFile(
+        process.execPath,
+        [...args, "claim", id, "--actor", String(actor), "--if-revision", "1"],
+        { encoding: "utf8" },
+        (error, stdout, stderr) => {
+          try {
+            resolve({
+              code: Number(error?.code ?? 0),
+              body: JSON.parse(error ? stderr : stdout),
+            });
+          } catch (parseError) {
+            reject(error ?? parseError);
+          }
+        },
+      );
+    });
+  const attempts = await Promise.all(
+    actors.map((actor) => claim(first.identifier, actor)),
+  );
+  expect(attempts.map((a) => a.code).sort()).toEqual([0, 3]);
+  expect(attempts.find((a) => a.code === 3)?.body.code).toBe("record_conflict");
+  const winner = actors[attempts.findIndex((a) => a.code === 0)]!;
+  const stored = JSON.parse(
+    execFileSync(process.execPath, [...args, "show", first.identifier], {
+      encoding: "utf8",
+    }),
+  );
+  expect(stored).toMatchObject({
+    revision: 2,
+    status: "In Progress",
+    assignee_id: winner,
+  });
+  expect(
+    stored.activity.filter((e: Row) => e.action === "claimed"),
+  ).toMatchObject([{ actor_id: winner }]);
+  expect(
+    (await claim(create("Second").identifier, winner)).body.issue,
+  ).toMatchObject({ status: "In Progress", assignee_id: winner });
+});
+
+it("rechecks blockers even if the issue revision did not change", () => {
+  const { paths, create, link, list } = fixture();
+  const item = create("Candidate");
+  const other = create("Blocker", { teamId: 2 });
+  expect(
+    list("--availability", "available", "--unassigned").items,
+  ).toHaveLength(1);
+  link(other.identifier, item.identifier, "blocks");
+  const claim = () =>
+    action(paths, "POST", `/api/issues/${item.identifier}/claim`, {
+      ifRevision: item.revision,
+    });
+  expect(claim).toThrowError(
+    expect.objectContaining({ code: "relationship_conflict" }),
+  );
+  action(paths, "DELETE", `/api/issues/${other.identifier}`, { ifRevision: 1 });
+  expect(claim().issue).toMatchObject({
+    revision: 2,
+    status: "In Progress",
+    assignee_id: 1,
+  });
+});
+
+it("rejects assigned, archived and non-Todo issues without advancing revisions", () => {
+  const { paths, create, list } = fixture();
+  const archived = create("Archived");
+  action(paths, "DELETE", `/api/issues/${archived.identifier}`, {
+    ifRevision: 1,
+  });
+  const candidates = [
+    { ...archived, revision: 2 },
+    create("Assigned", { assigneeId: 1 }),
+    ...["Backlog", "In Progress", "In Review", "Done"].map((status) =>
+      create(status, { status }),
+    ),
+  ];
+  const before = list("--all");
+  for (const item of candidates) {
+    expect(() =>
+      action(paths, "POST", `/api/issues/${item.identifier}/claim`, {
+        ifRevision: item.revision,
+      }),
+    ).toThrowError(expect.objectContaining({ code: "relationship_conflict" }));
+  }
+  expect(list("--all")).toEqual(before);
+});
+
+it("rolls back the claim and history if an automation overrides In Progress", () => {
+  const { paths, create, args } = fixture();
+  const item = create("Automated");
+  action(paths, "POST", "/api/automations", {
+    teamId: 1,
+    name: "Review",
+    trigger: { event: "issue.updated" },
+    condition: {},
+    action: { name: "Set status: In Review" },
+  });
+  const show = () =>
+    execFileSync(process.execPath, [...args, "show", item.identifier], {
+      encoding: "utf8",
+    });
+  const before = show();
+  expect(() =>
+    action(paths, "POST", `/api/issues/${item.identifier}/claim`, {
+      ifRevision: 1,
+    }),
+  ).toThrow(/automation/);
+  expect(show()).toBe(before);
 });

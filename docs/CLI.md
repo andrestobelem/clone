@@ -46,7 +46,7 @@ Results use stdout. Errors use stderr. Exit codes are 0 for success, 2 for inval
 | `serve` | Start the web server and recurring scheduler |
 | `search` | Search active issues and projects |
 | `export` | Write UI JSON data to stdout |
-| `issues` | list, show, create, update, archive, restore, comment, attach, relate, import |
+| `issues` | list, show, create, update, claim, archive, restore, comment, attach, relate, import |
 | `projects` | list, show, create, update, archive, restore, milestone, post-update, depend |
 | `teams` | list, show, create, update, add-resource, remove-resource |
 | `members` | list, show |
@@ -219,6 +219,16 @@ node bin/clone.js --local issues list --availability available --unassigned --st
 ```
 
 The result includes each issue identifier and revision. Check the next cursor for more results.
+
+## Claim an issue
+
+Use the caller's actor ID and the revision from the list. Replace the example values.
+
+```sh
+node bin/clone.js --local issues claim CLN-12 --actor 2 --if-revision 1 --json
+```
+
+A claim assigns the caller and sets In Progress in one transaction. It requires an available, unassigned issue in Todo. The same actor can claim more than one issue. On a record or relationship conflict, read the issue and its dependencies again. A new blocker can prevent a claim even when the revision has not changed. Do not use a separate update to override a rejected claim.
 
 ### Constitutional check for availability and claims
 

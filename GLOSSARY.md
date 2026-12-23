@@ -60,6 +60,9 @@ An active issue that depends on at least one other active issue through a direct
 **Available issue**:
 An active issue with no active blockers. It can have an assignee.
 
+**Issue claim**:
+An actor takes an available, unassigned issue in Todo and starts work on it. The actor becomes the assignee.
+
 **Subscriber**:
 An actor that follows an issue.
 

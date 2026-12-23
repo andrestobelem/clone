@@ -40,6 +40,7 @@ There are no separate HTTP list routes for teams, labels, cycles, statuses, or s
 | --- | --- |
 | Agents | `POST /api/agents`; `PATCH /api/agents/ID`; `POST /api/agents/ID/deactivate`; `POST /api/agents/ID/restore` |
 | Issues | `POST /api/issues`; `PATCH` or `PUT /api/issues/IDENTIFIER`; `DELETE /api/issues/IDENTIFIER`; `POST /api/issues/IDENTIFIER/restore` |
+| Claim issue | `POST /api/issues/IDENTIFIER/claim` with `ifRevision` and the caller's `actorId`. Returns the updated issue. |
 | Issue details | `POST /api/issues/IDENTIFIER/comments`, `/attachments`, `/relations`, or `/evidence` |
 | Projects | `POST /api/projects`; `PATCH` or `PUT /api/projects/ID`; `DELETE /api/projects/ID`; `POST /api/projects/ID/restore` |
 | Project details | `POST /api/projects/ID/milestones`, `/updates`, or `/dependencies` |
@@ -151,6 +152,10 @@ Each rule runs one action. `action.assignTo` selects an active actor ID and take
 Some missing mutation records return 400, consistent with shared CLI actions. Some idempotent Inbox and resource actions succeed when no record matches. Read-route errors and mutation errors do not have the CLI's structured error codes.
 
 For a committed error, do not repeat the mutation. Use `sync status` or `sync export` through the CLI to recover publication. For a synchronization conflict, inspect both database and snapshot state before import or export. See [recovery instructions](CLI.md#file-format-and-recovery).
+
+## Issue claims
+
+A claim requires an active caller and an available, unassigned issue in Todo. It checks blocking relations across teams. Success records a claimed event, assigns the caller and sets In Progress. A stale revision returns `record_conflict`. An ineligible issue or a conflicting automation returns `relationship_conflict`. A rejected claim leaves the issue, revision and history unchanged.
 
 ## Related issue summaries
 

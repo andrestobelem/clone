@@ -48,6 +48,10 @@ Record verified work with `issues evidence`. Use `kind` values `commit`, `test`,
 
 A project can only contain issues from its linked teams. A cycle belongs to the issue team, and a milestone belongs to its project. When moving an issue, clear or replace incompatible references in the same action. The issue identifier stays unchanged. To add participants to a team or project, use `memberIds`. Agents can also own saved views and subscribe to issues. Members remain human profiles.
 
+## Claim work from the source repository
+
+Use `node bin/clone.js issues list --availability available --unassigned --status Todo --json` with the selected storage option. Use `issues claim IDENTIFIER --actor ID --if-revision REVISION --json` with the same storage. Read the issue again. Confirm the assignee and In Progress status before you start work. On a conflict, select work again. See [Issue claims](CLI.md#claim-an-issue).
+
 ## Handle failures
 
 Use `--json` to receive a JSON error on stderr. Check the exit code before parsing stdout.

@@ -12,6 +12,7 @@ import {
   sql,
   type Database,
 } from "./database.js";
+import { RelationshipConflictError } from "./errors.js";
 import { priorities } from "./schema.js";
 import type {
   JsonObject,
@@ -130,14 +131,31 @@ export function mutateIssue(
     return { issue: issueRow(database, issueId) as JsonValue, _status: 201 };
   }
   const base = route.match(/^\/api\/issues\/([^/]+)$/);
-  if (base && ["PUT", "PATCH"].includes(method)) {
+  const claim =
+    method === "POST" ? route.match(/^\/api\/issues\/([^/]+)\/claim$/) : null;
+  const update = claim ?? (["PUT", "PATCH"].includes(method) ? base : null);
+  if (update) {
     const current = one(
       database,
       "SELECT * FROM issues WHERE identifier=?",
-      base[1]!,
+      update[1]!,
     );
     if (!current) fail("Issue not found");
     const issueId = Number(current.id);
+    if (claim) {
+      const eligible = one(
+        database,
+        `SELECT id FROM issues WHERE id=? AND assignee_id IS NULL
+         AND status_id IN (SELECT id FROM issue_statuses WHERE name='Todo')
+         AND ${availabilityCondition("available")}`,
+        issueId,
+      );
+      if (!eligible)
+        throw new RelationshipConflictError(
+          "Claim an available, unassigned issue in Todo",
+        );
+      data = { assigneeId: actor, status: "In Progress" };
+    }
     const targetTeam = Number(data.teamId ?? current.team_id);
     validateIssueLinks(database, data, current);
     const oldCategory = String(
@@ -227,7 +245,14 @@ export function mutateIssue(
         )
         .map((key) => [key, data[key]!]),
     ) as JsonObject;
-    event(database, "issue", issueId, actor, "updated", changed);
+    event(
+      database,
+      "issue",
+      issueId,
+      actor,
+      claim ? "claimed" : "updated",
+      changed,
+    );
     runAutomations(database, targetTeam, issueId, "issue.updated", actor);
     const newCategory = String(
       scalar(
@@ -238,7 +263,15 @@ export function mutateIssue(
     );
     if (oldCategory !== "Completed" && newCategory === "Completed")
       runAutomations(database, targetTeam, issueId, "issue.completed", actor);
-    return { issue: issueRow(database, issueId) as JsonValue };
+    const issue = issueRow(database, issueId)!;
+    if (
+      claim &&
+      (issue.assignee_id !== actor || issue.status !== "In Progress")
+    )
+      throw new RelationshipConflictError(
+        "An automation changed the claim assignment or status",
+      );
+    return { issue: issue as JsonValue };
   }
   if (base && method === "DELETE") {
     const row = one(

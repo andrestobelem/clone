@@ -195,6 +195,12 @@ export const actions: Readonly<
       ["ifRevision"],
       ["ifRevision"],
     ),
+    claim: action(
+      "POST",
+      "/api/issues/{id}/claim",
+      ["ifRevision"],
+      ["ifRevision"],
+    ),
     comment: action("POST", "/api/issues/{id}/comments", ["body"], ["body"]),
     evidence: action(
       "POST",

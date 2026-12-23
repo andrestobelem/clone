@@ -160,6 +160,30 @@ describe("HTTP input and revision regressions", () => {
     );
   });
 
+  it("claims through HTTP with the same revision and actor rules", async () => {
+    const created = (await (
+      await send("/api/issues", "POST", {
+        teamId: 1,
+        title: "Claim test",
+        status: "Todo",
+      })
+    ).json()) as { issue: { identifier: string } };
+    const route = "/api/issues/" + created.issue.identifier + "/claim";
+    expect((await send(route, "POST", { actorId: 2 })).status).toBe(400);
+    expect(
+      (await send(route, "POST", { actorId: 2, assigneeId: 1, ifRevision: 1 }))
+        .status,
+    ).toBe(400);
+    const claimed = await send(route, "POST", { actorId: 2, ifRevision: 1 });
+    expect(claimed.status).toBe(200);
+    expect(await claimed.json()).toMatchObject({
+      issue: { revision: 2, assignee_id: 2, status: "In Progress" },
+    });
+    expect(
+      (await send(route, "POST", { actorId: 1, ifRevision: 1 })).status,
+    ).toBe(409);
+  });
+
   it("enforces the same revision and field contract for legacy PUT", async () => {
     const route = "/api/issues/PRO-93";
     const initial = (await (await fetch(baseUrl + route)).json()) as {
