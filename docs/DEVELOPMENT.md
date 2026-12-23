@@ -38,6 +38,14 @@ npm run test:browser
 
 CI runs these checks on pull requests and pushes to main. Chromium uses a temporary demo workspace on loopback. The tests check evidence submission, dependency navigation and agent activity filters. The test runner removes the workspace when the checks finish.
 
+## Website version checks
+
+After a successful Release workflow, Verify published website compares the release tag with npm `latest`. It checks the public agent command and the displayed and copied commands for both installation modes. The workflow retries every 30 seconds up to 20 times while npm and Firebase update. A failure reports the mismatch in the run log. Check the registry and the site deployment before you run the website workflow again.
+
+Run `npm run check:website` for one live check against npm. Set `RELEASE_TAG` to include the tag check. The manual GitHub workflow also runs one live check against npm. Neither command publishes a package or deploys the site.
+
+`npm run test:browser` also checks the website files against the local package version and tests mismatches without public network requests.
+
 ## Browser checks
 
 Reload after changes because there is no hot reload. Use temporary storage for this checklist:
