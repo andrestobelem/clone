@@ -352,7 +352,7 @@ function workEvidence(entries = []) {
   const rows = entries.length
     ? '<ol class="evidence-list">' + entries.slice().reverse().map(evidenceEntry).join("") + '</ol>'
     : '<small class="muted">No evidence recorded yet.</small>';
-  return '<section class="detail-section"><div class="section-heading"><h3>Work evidence</h3></div>' + rows + '</section>';
+  return '<section class="detail-section"><div class="section-heading"><h3>Work evidence</h3><button class="tiny-button" data-action="add-evidence">Add evidence</button></div>' + rows + '</section>';
 }
 function renderIssueDetail() {
   const i = data.issues.find(x => x.identifier === selectedIssue);
@@ -507,6 +507,39 @@ function openViewModal(existing = null) {
   openModal(existing?"Edit saved view":"Create saved view","view-form",body,existing?"Save changes":"Save view");
   if(existing){const form=$("#view-form");form.dataset.id=existing.id;form.dataset.filters=JSON.stringify(existing.filters||{});form.dataset.display=JSON.stringify(existing.display||{});}
 }
+function openEvidenceModal() {
+  const fields = field("Evidence type", select("kind", EVIDENCE_KINDS, "commit")) +
+    field("Result", select("result", EVIDENCE_RESULTS, "", "No result")) +
+    field("Reference", input("reference", "", "Commit ID, test command, or artifact path", "text", "required"), true) +
+    field("Summary (optional)", '<textarea name="summary"></textarea>', true) +
+    '<small class="muted evidence-note">You cannot edit or delete saved evidence.</small>';
+  openModal("Add evidence to " + selectedIssue, "evidence-form", fields, "Save evidence");
+  $("#evidence-form").dataset.identifier = selectedIssue;
+}
+async function recordEvidence(fields, form) {
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  const reference = fields.reference.trim();
+  if (!reference) throw new Error("Enter a reference.");
+  const body = {kind:fields.kind, reference, summary:fields.summary.trim()};
+  if (fields.result) body.result = fields.result;
+  submit.disabled = true;
+  try {
+    await api("/api/issues/" + encodeURIComponent(form.dataset.identifier) + "/evidence", {method:"POST", body});
+  } catch (error) {
+    submit.disabled = false;
+    throw error;
+  }
+  if (form.isConnected) closeModal();
+  try {
+    await refresh();
+  } catch {
+    throw new Error("Evidence saved. Reload the page to see it.");
+  }
+  if (selectedIssue === form.dataset.identifier && modalLayer.classList.contains("hidden")) {
+    $('[data-action="add-evidence"]')?.focus();
+  }
+}
 function openSimpleModal(kind) {
   if (kind === "cycle" && !data.teams.length) kind = "team";
   let title="",id="",body="",submit="Create";
@@ -574,6 +607,7 @@ const ACTION_HANDLERS = {
   "add-milestone": () => openSimpleModal("milestone"),
   "add-project-update": () => openSimpleModal("project-update"),
   "add-dependency": () => openSimpleModal("dependency"),
+  "add-evidence": openEvidenceModal,
   "add-relation": () => openSimpleModal("relation"),
   "issue-labels": () => openLabelsModal(),
   "add-subissue": () => openIssueModal({parentId:data.issues.find(i=>i.identifier===selectedIssue)?.id,teamId:data.issues.find(i=>i.identifier===selectedIssue)?.team_id}),
@@ -617,6 +651,7 @@ async function action(action, node) {
   if(action==="issue-menu") { popover(node,["Set due date","Make recurring","Add link","Add sub-issue","Archive issue"],async pick=>{if(pick==="Add sub-issue")openIssueModal({parentId:data.issues.find(i=>i.identifier===selectedIssue)?.id,teamId:data.issues.find(i=>i.identifier===selectedIssue)?.team_id});else if(pick==="Add link")openSimpleModal("relation");else if(pick==="Make recurring"){const body=field("Issue title",input("title","","Recurring issue title","text","required"),true)+field("Description",'<textarea name="description"></textarea>',true)+field("Cadence",select("cadence",["Daily","Weekly","Every 2 weeks","Monthly"],"Weekly"))+field("Next run",input("nextRun","","","date","required"));openModal("Recurring issue","recurring-form",body,"Save recurring issue");}else if(pick==="Archive issue"){if(confirm("Archive this issue?")){const issue=data.issues.find(i=>i.identifier===selectedIssue);await api("/api/issues/"+selectedIssue,{method:"DELETE",body:withRevision(issue)});selectedIssue=null;await refresh();}}else toast("Set the due date from the issue properties.");});return; }
 }
 const FORM_HANDLERS = {
+  "evidence-form": recordEvidence,
   "team-form": async f => { const res=await api("/api/teams",{method:"POST",body:f});closeModal();await refresh();activeTeamId=res.teamId;localStorage.setItem("clone-team",String(activeTeamId));setPage("Home");toast("Team created"); },
   "milestone-form": async f => { await api("/api/projects/"+selectedProject+"/milestones",{method:"POST",body:f});closeModal();await refresh(); },
   "project-update-form": async f => { await api("/api/projects/"+selectedProject+"/updates",{method:"POST",body:f});closeModal();await refresh();toast("Project update posted"); },
@@ -639,7 +674,7 @@ async function submitForm(form) {
   }
   if(form.id==="view-form") { f.isFavorite=!!f.isFavorite;f.teamId=f.teamId?Number(f.teamId):null;if(id){f.filters=JSON.parse(form.dataset.filters||"{}");f.display=JSON.parse(form.dataset.display||"{}");const view=data.views.find(v=>v.id===Number(id));await api("/api/views/"+id,{method:"PATCH",body:withRevision(view,f)});closeModal();await refresh();if(viewId===Number(id)){const updated=data.views.find(v=>v.id===Number(id));if(updated)applyView(updated);}toast("View updated");return;}f.filters=filters;f.display=display;const result=await api("/api/views",{method:"POST",body:f});closeModal();await refresh();const v=data.views.find(x=>x.id===result.viewId);if(v)applyView(v);toast("View saved");return; }
   const handler=FORM_HANDLERS[form.id];
-  if(handler)return handler(f);
+  if(handler)return handler(f, form);
   if(form.id==="team-edit-form") { f.memberIds=(f.memberIds||[]).map(Number); await api("/api/teams/"+activeTeamId,{method:"PATCH",body:withRevision(team(),f)});closeModal();await refresh();return; }
   if(form.id==="team-resource-form") { await api("/api/teams/"+activeTeamId+"/resources",{method:"POST",body:f});closeModal();await refresh();toast("Team resource added");return; }
   if(form.id==="cycle-form") { f.teamId=Number(f.teamId);f.capacity=Number(f.capacity);f.startsAt=new Date(f.startsAt+"T00:00:00Z").toISOString();f.endsAt=new Date(f.endsAt+"T23:59:00Z").toISOString();await api("/api/cycles",{method:"POST",body:f});closeModal();await refresh();toast("Cycle created");return; }

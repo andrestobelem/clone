@@ -156,3 +156,4 @@ body{min-width:360px}
 .evidence-result.pass { color: #17613e; background: #dff5e8; }
 .evidence-result.fail { color: #942f23; background: #fce7e4; }
 .evidence-list p { white-space: pre-wrap; margin: 5px 0 0; line-height: 1.5; }
+.evidence-note { grid-column: 1 / -1; }

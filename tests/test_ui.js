@@ -337,3 +337,42 @@ test('Work evidence shows the latest entry first and escapes user text', () => {
   assert.match(html, /Test.*Fail.*Codex \(Agent\).*2026-01-03.*npm test.*&lt;script&gt;.*Artifact.*A &amp; B.*&lt;img&gt;.*Commit.*abc123/);
   assert.doesNotMatch(html, /<script>|<img>|undefined|null/);
 });
+
+test('Evidence uses the issue from the dialog and sends one append request', async () => {
+  const sent = [];
+  const m = model({fetch:async (url, options) => {
+    sent.push([url,options.method,JSON.parse(options.body)]);
+    return {ok:true,json:async()=>({})};
+  }});
+  m.run('refresh=async()=>{}; selectedIssue="PRO-2"; const submit={disabled:false}; const form={dataset:{identifier:"PRO-1"},querySelector:()=>submit};');
+  const save = 'FORM_HANDLERS["evidence-form"]({kind:"test",reference:" npm test ",result:"pass",summary:" Checked "},form)';
+  await Promise.all([m.runAsync(save),m.runAsync(save)]);
+  assert.deepEqual(sent,[['/api/issues/PRO-1/evidence','POST',{kind:'test',reference:'npm test',result:'pass',summary:'Checked'}]]);
+});
+
+test('Evidence rejects blank references and allows retry after a rejected request', async () => {
+  let attempts = 0;
+  const m = model({fetch:async (_,options) => {
+    attempts++;
+    assert.deepEqual(JSON.parse(options.body),{kind:'artifact',reference:'report.txt',summary:''});
+    return {ok:false,json:async()=>({error:'Rejected'})};
+  }});
+  m.run('const submit={disabled:false}; const form={dataset:{identifier:"PRO-1"},querySelector:()=>submit};');
+  await assert.rejects(m.runAsync('recordEvidence({reference:"  "},form)'),/Enter a reference/);
+  await assert.rejects(m.runAsync('recordEvidence({kind:"artifact",reference:"report.txt",summary:"",result:""},form)'),/Rejected/);
+  assert.equal(attempts,1);
+  assert.equal(m.run('submit.disabled'),false);
+});
+
+test('A failed refresh after a successful write does not submit evidence again', async () => {
+  let writes = 0;
+  const m = model({fetch:async () => {
+    writes++;
+    return {ok:true,json:async()=>({})};
+  }});
+  m.runAsync('refresh=async()=>{throw new Error("Offline")};const submit={disabled:false};const form={dataset:{identifier:"PRO-1"},querySelector:()=>submit};');
+  const save = 'recordEvidence({kind:"commit",reference:"0483521",summary:""},form)';
+  await assert.rejects(m.runAsync(save), /Evidence saved/);
+  await m.runAsync(save);
+  assert.equal(writes,1);
+});
