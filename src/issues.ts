@@ -537,7 +537,21 @@ export function issueRow(
   );
   output.relations = rows(
     database,
-    `SELECT r.id,r.relation_type,r.url,i.id AS related_id,
+    `WITH dependencies AS (
+      SELECT id,related_issue_id,relation_type FROM issue_relations
+      WHERE issue_id=? AND related_issue_id IS NOT NULL AND relation_type IN ('blocks','blocked by')
+      UNION ALL
+      SELECT id,issue_id,CASE relation_type WHEN 'blocks' THEN 'blocked by' ELSE 'blocks' END
+      FROM issue_relations
+      WHERE related_issue_id=? AND relation_type IN ('blocks','blocked by') AND issue_id<>related_issue_id
+    ), links AS (
+      SELECT MIN(id) AS id,related_issue_id,relation_type FROM dependencies
+      GROUP BY related_issue_id,relation_type
+      UNION ALL
+      SELECT id,related_issue_id,relation_type FROM issue_relations
+      WHERE issue_id=? AND (related_issue_id IS NULL OR relation_type NOT IN ('blocks','blocked by'))
+    )
+    SELECT r.id,r.relation_type,original.url,i.id AS related_id,
     i.identifier AS related_identifier,i.title AS related_title,
     i.status_id AS related_status_id,s.name AS related_status,
     s.category AS related_status_category,s.color AS related_status_color,
@@ -545,10 +559,13 @@ export function issueRow(
     i.assignee_id AS related_assignee_id,
     CASE WHEN a.kind='agent' THEN a.name||' (Agent)' ELSE a.name END AS related_assignee,
     a.kind AS related_assignee_kind
-    FROM issue_relations r LEFT JOIN issues i ON i.id=r.related_issue_id
+    FROM links r JOIN issue_relations original ON original.id=r.id
+    LEFT JOIN issues i ON i.id=r.related_issue_id
     LEFT JOIN issue_statuses s ON s.id=i.status_id
     LEFT JOIN actors a ON a.id=i.assignee_id
-    WHERE r.issue_id=? ORDER BY r.id`,
+    ORDER BY r.id`,
+    issueId,
+    issueId,
     issueId,
   );
   output.subissues = rows(

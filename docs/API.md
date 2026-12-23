@@ -159,6 +159,19 @@ Issue details, bootstrap and mutation responses use the same sub-issue and relat
 - `subissues`: `id`, `identifier`, `title`, `status_id`, `status`, `status_category`, `status_color`, `revision`, `assignee_id`, `assignee`, `assignee_kind`. Order: issue number, then ID. Archived sub-issues are excluded.
 - `relations`: existing `id`, `relation_type`, `url`, `related_identifier`, `related_title`, plus `related_id`, `related_status_id`, `related_status`, `related_status_category`, `related_status_color`, `related_revision`, `related_archived`, `related_assignee_id`, `related_assignee`, `related_assignee_kind`. Order: relation ID. Linked archived issues remain visible. External references have null related issue fields.
 
+A blocking relation appears from both ends. If A blocks B, A shows `blocks` and B shows `blocked by`. Both summaries use the stored relation ID. For repeated links in the same direction, the first relation ID identifies the dependency. Other relation types and external references appear only on the issue that recorded them.
+
+Constitutional check for bidirectional reads
+
+1. Pass. The database stays under user control.
+2. Pass. Reads use local SQLite.
+3. Pass. The browser, API and CLI use the same issue summaries.
+4. Pass. The original actor and event stay in history.
+5. Pass. Reads do not write records. Tests compare both directions.
+6. Pass. Snapshots keep the original relation rows.
+7. Pass. People and agents can trace direct dependencies across teams.
+8. Pass. Both directions describe the same issue dependency.
+
 An unassigned issue has null assignee fields. Agent names use the existing ` (Agent)` suffix. Summaries do not include descriptions, comments or activity. Read again before a mutation; use the current revision and handle conflicts. A relation status does not automatically change the parent status or prohibit a mutation.
 
 Constitutional check for this extension: 1 Pass, records stay local; 2 Pass, no hosted service is required; 3 Pass, all interfaces share issue composition; 4 Pass, actor attribution is unchanged; 5 Pass, reads do not change data and revisions remain explicit; 6 Pass, snapshot format is unchanged; 7 Pass, summaries support local issue planning; 8 Pass, existing glossary terms are used.

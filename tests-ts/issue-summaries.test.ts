@@ -93,3 +93,55 @@ it("returns current compact summaries without changing issue visibility", () => 
     related_archived: 1,
   });
 });
+
+it("shows direct dependencies once per direction and keeps unrelated links local", () => {
+  const paths = demoWorkspace();
+  const create = (teamId: number) =>
+    action(paths, "POST", "/api/issues", { teamId, title: "Dependency" })
+      .issue as Row;
+  const a = create(1),
+    b = create(2),
+    c = create(1);
+  const link = (source: Row, target: Row, type: string) =>
+    action(paths, "POST", `/api/issues/${source.identifier}/relations`, {
+      relatedIssueId: String(target.identifier),
+      type,
+    });
+  const relations = (issue: Row) =>
+    read(paths, (db) => issueRow(db, Number(issue.id))!.relations as Row[]);
+  link(a, b, "blocks");
+  const first = relations(a)[0]!;
+  expect(relations(b)).toEqual([
+    expect.objectContaining({
+      id: first.id,
+      relation_type: "blocked by",
+      related_id: a.id,
+    }),
+  ]);
+  link(b, a, "blocked by");
+  link(a, b, "blocks");
+  link(b, c, "blocks");
+  link(c, a, "relates to");
+  action(paths, "POST", `/api/issues/${c.identifier}/relations`, {
+    url: "https://example.org",
+    type: "blocks",
+  });
+  expect(relations(a)).toEqual([first]);
+  expect(relations(c).map((r) => r.relation_type)).toEqual([
+    "blocked by",
+    "relates to",
+    "blocks",
+  ]);
+  link(b, a, "blocks");
+  expect(relations(a).map((r) => r.relation_type)).toEqual([
+    "blocks",
+    "blocked by",
+  ]);
+  action(paths, "DELETE", `/api/issues/${a.identifier}`, {
+    ifRevision: Number(a.revision),
+  });
+  expect(relations(b)[0]).toMatchObject({
+    related_archived: 1,
+    related_id: a.id,
+  });
+});

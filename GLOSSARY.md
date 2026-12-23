@@ -48,6 +48,9 @@ An issue that belongs to a parent issue. Parent and sub-issue relationships form
 **Sub-issue progress**:
 The share of a parent issue’s direct, non-archived sub-issues in the Completed workflow category.
 
+**Issue dependency**:
+A direct relation between two issues. If A blocks B, B depends on A. The dependency remains visible when either issue closes.
+
 **Blocked issue**:
 An active issue that depends on at least one other active issue through a direct blocking relation.
 

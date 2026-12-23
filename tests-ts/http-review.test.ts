@@ -118,21 +118,35 @@ describe("HTTP input and revision regressions", () => {
         related_assignee_id: 1,
       }),
     ]);
-    const fromCli = JSON.parse(
-      execFileSync(
-        process.execPath,
-        [
-          "bin/clone.js",
-          "--db",
-          paths.database,
-          "issues",
-          "show",
-          created.issue.identifier,
-          "--json",
-        ],
-        { encoding: "utf8" },
-      ),
-    ) as typeof detail;
+    const show = (identifier: string) =>
+      JSON.parse(
+        execFileSync(
+          process.execPath,
+          [
+            "bin/clone.js",
+            "--db",
+            paths.database,
+            "issues",
+            "show",
+            identifier,
+            "--json",
+          ],
+          { encoding: "utf8" },
+        ),
+      ) as typeof detail;
+    const fromCli = show(created.issue.identifier);
+    const reverse = show(child.issue.identifier);
+    expect(reverse.relations).toEqual([
+      expect.objectContaining({
+        relation_type: "blocks",
+        related_id: created.issue.id,
+        related_identifier: created.issue.identifier,
+      }),
+    ]);
+    const childDetail = (await (
+      await fetch(`${baseUrl}/api/issues/${child.issue.identifier}`)
+    ).json()) as typeof detail;
+    expect(childDetail.relations).toEqual(reverse.relations);
     expect(fromCli.subissues).toEqual(detail.subissues);
     expect(fromCli.relations).toEqual(detail.relations);
     const boot = (await (await fetch(`${baseUrl}/api/bootstrap`)).json()) as {
@@ -141,6 +155,9 @@ describe("HTTP input and revision regressions", () => {
     expect(
       boot.issues.find((i) => i.id === created.issue.id)?.relations,
     ).toEqual(detail.relations);
+    expect(boot.issues.find((i) => i.id === child.issue.id)?.relations).toEqual(
+      reverse.relations,
+    );
   });
 
   it("enforces the same revision and field contract for legacy PUT", async () => {

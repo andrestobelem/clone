@@ -206,4 +206,6 @@ Use `[]` to clear list relationships. A label or subscriber update records activ
 
 `issues show IDENTIFIER --json` includes compact `subissues` and `relations`. Sub-issues include current `status`, `status_category`, `status_color`, `revision` and assignee fields. Relations use the same names with a `related_` prefix, plus `related_id` and `related_archived`. Existing identifier and title fields remain available. External URL relations have null related issue fields. See [the response contract](API.md#related-issue-summaries).
 
+Read `relation_type` from the perspective of the issue you requested. For example, if A blocks B, `issues show` returns `blocks` for A and `blocked by` for B. Record the dependency once.
+
 Use these summaries to review progress without reading each issue's full history. A summary is current at read time; later writes still require revision checks. Clone does not automatically close a parent or enforce dependency status.
