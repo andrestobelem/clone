@@ -51,6 +51,9 @@ The share of a parent issue’s direct, non-archived sub-issues in the Completed
 **Blocked issue**:
 An active issue that depends on at least one other active issue through a direct blocking relation.
 
+**Available issue**:
+An active issue with no active blockers. It can have an assignee.
+
 **Subscriber**:
 An actor that follows an issue.
 

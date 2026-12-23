@@ -297,3 +297,30 @@ test('Blocking relations work in both directions across teams and count each blo
   assert.match(m.run('blockedBadge(data.issues[1],true)'), />Blocked by PRO-1</);
   assert.equal(m.run('data.issues[0].status_category="Completed"; normalizeData(); blockedBadge(data.issues[1])'), '');
 });
+
+test('Availability uses blockers across teams and keeps other filters when cleared', () => {
+  const m = model();
+  const items = ['Started','Backlog','Unstarted','Completed','Canceled','Duplicate','Started'].map((category,n) => issue(n+1,'Custom',category));
+  items[0].team_id = 2;
+  items[0].relations = [{relation_type:'blocks',related_id:2}];
+  items[2].assignee_id = null;
+  m.run(`data.issues=${JSON.stringify(items)}; data.labels=[]; normalizeData();
+    let pick, filterChoices; popover=(_,values,onPick)=>{filterChoices=values;pick=onPick;};
+    renderPage=()=>{}; openPopoverForFilters({});`);
+  assert.deepEqual(m.run('filterChoices.filter(x=>x.startsWith("Availability"))'), ['Availability · All','Availability · Blocked','Availability · Available']);
+  const ids = choice => m.run(`pick("Availability · ${choice}");filterIssues().map(i=>i.id).sort()`);
+  assert.deepEqual(ids('Blocked'), [2]);
+  assert.deepEqual(ids('Available'), [3,7]);
+  m.run('pick("Assignee · Unassigned")');
+  assert.deepEqual(ids('Available'), [3]);
+  assert.deepEqual(ids('Blocked'), []);
+  assert.deepEqual(ids('All'), [3]);
+  assert.equal(m.run('currentPage="Projects"; openPopoverForFilters({}); filterChoices.some(x=>x.startsWith("Availability"))'), false);
+});
+
+test('Saved issue views restore availability and older views default to All', () => {
+  const m = model({history:{replaceState(){}}});
+  m.run('setPage=()=>{};updateShell=()=>{};renderPage=()=>{};void 0;');
+  assert.equal(m.run('applyView({id:1,filters:{availability:"Blocked"}});filters.availability'), 'Blocked');
+  assert.equal(m.run('applyView({id:2,filters:{priority:"High"}});filters.availability'), 'All');
+});

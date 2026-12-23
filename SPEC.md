@@ -55,6 +55,7 @@ Issues have a team, identifier, title, workflow status, and priority. Optional f
 - Active and completed visibility use workflow categories, including custom status names. Backlog uses the Backlog category.
 - Active excludes the Completed, Canceled, and Duplicate categories. Hiding completed issues hides all three categories. Progress counts only the Completed category.
 - Issue filters include status, priority, assignee, creator, project, project status, label, subscribers, relations, external-link presence, and due date.
+- The Availability filter applies to issue lists and boards. Blocked shows active issues with a blocker. Available shows active issues without a blocker, including assigned issues. All removes only this filter. Saved issue views without this filter use All.
 - Saved views store issue or project filters and display settings. Their entity is `issues` or `projects`. Scope can be Personal, Workspace, or Team. Scope controls display, not access permissions.
 - Team views lists views for the selected team. Opening an issue view with a team selects that team and displays the saved view name.
 - My issues can show assigned, created, subscribed, or actor activity records across teams.
