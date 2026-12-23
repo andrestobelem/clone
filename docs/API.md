@@ -175,3 +175,18 @@ Constitutional check for bidirectional reads
 An unassigned issue has null assignee fields. Agent names use the existing ` (Agent)` suffix. Summaries do not include descriptions, comments or activity. Read again before a mutation; use the current revision and handle conflicts. A relation status does not automatically change the parent status or prohibit a mutation.
 
 Constitutional check for this extension: 1 Pass, records stay local; 2 Pass, no hosted service is required; 3 Pass, all interfaces share issue composition; 4 Pass, actor attribution is unchanged; 5 Pass, reads do not change data and revisions remain explicit; 6 Pass, snapshot format is unchanged; 7 Pass, summaries support local issue planning; 8 Pass, existing glossary terms are used.
+
+## Project activity
+
+Project activity entries include the event ID. Bootstrap includes activity for archived projects. Entries use descending event time and then descending event ID. The actor ID identifies the actor even after deactivation.
+
+Constitutional check for project activity
+
+1. Pass. The owner keeps the local records.
+2. Pass. SQLite supplies the history offline.
+3. Pass. Project reads use one activity query.
+4. Pass. Each entry keeps the original actor ID.
+5. Pass. The read leaves revisions and recovery unchanged.
+6. Pass. The snapshot format stays the same.
+7. Pass. The history supports local project review.
+8. Pass. Project and actor have their glossary meanings.

@@ -43,6 +43,7 @@ Issues have a team, identifier, title, workflow status, and priority. Optional f
 - Milestones have a name, status, and optional due date. Dependencies link projects. Direct self-dependencies are rejected; dependency graphs do not enforce an acyclic order.
 - Removing a project's team is rejected while issues from that team remain linked, including archived issues.
 - Progress uses the percentage of non-archived issues in a Completed workflow category and the percentage of Done milestones. When both exist, progress is their average. With neither, progress is zero.
+- Project activity keeps the original actor and remains available after the project is archived.
 - Project updates store text, author, date, and health: On track, At risk, or Off track.
 - Cycles have a team, start, end, status, and nonnegative capacity. Progress counts completed issues; points total issue estimates.
 - Triage lists active unassigned issues for the selected team. Accepting an issue assigns it to the current actor and selects Todo when that status exists.

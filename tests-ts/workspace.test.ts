@@ -1,3 +1,4 @@
+import { bootstrap } from "../src/workspace.js";
 import fs from "node:fs";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -354,4 +355,40 @@ describe("workspace actions", () => {
       ),
     ).toEqual({ assignee_id: 2 });
   });
+});
+
+it("keeps project event IDs and agent attribution after archive", () => {
+  const paths = demoWorkspace();
+  const { agent } = action(paths, "POST", "/api/agents", {
+    key: "builder",
+    name: "Builder",
+  }) as { agent: { id: number } };
+  const { projectId } = action(paths, "POST", "/api/projects", {
+    name: "Agent project",
+    teamIds: [1],
+    actorId: agent.id,
+  }) as { projectId: number };
+  const snapshot = () =>
+    read(paths, bootstrap) as {
+      projects: Project[];
+      archives: { projects: Project[] };
+    };
+  type Project = {
+    id: number;
+    activity: { id: number; actor_id: number; action: string }[];
+  };
+  const original = snapshot().projects.find(
+    (p) => p.id === projectId,
+  )!.activity;
+  expect(original).toMatchObject([
+    { id: expect.any(Number), actor_id: agent.id, action: "created" },
+  ]);
+  action(paths, "DELETE", `/api/projects/${projectId}`, { ifRevision: 1 });
+  const archived = snapshot().archives.projects.find(
+    (p) => p.id === projectId,
+  )!;
+  expect(archived.activity).toEqual([
+    expect.objectContaining({ action: "archived", actor_id: 1 }),
+    ...original,
+  ]);
 });

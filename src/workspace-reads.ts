@@ -1,7 +1,7 @@
 import { actorRecord, actorRecords } from "./actors.js";
 import { one, rows, sql, type Database } from "./database.js";
 import { issueRow } from "./issues.js";
-import { projectRecord } from "./projects.js";
+import { projectActivity, projectRecord } from "./projects.js";
 import { cycleRecord } from "./teams.js";
 import type { Row } from "./types.js";
 import { parseJson } from "./workspace-helpers.js";
@@ -89,7 +89,10 @@ export function bootstrap(
       projects: rows(
         database,
         "SELECT id,name,summary,status,updated_at,revision FROM projects WHERE archived=1 ORDER BY updated_at DESC",
-      ),
+      ).map((project) => ({
+        ...project,
+        activity: projectActivity(database, Number(project.id)),
+      })),
     },
     settings,
     settingRevisions,
