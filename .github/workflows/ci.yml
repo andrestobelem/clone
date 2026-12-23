@@ -32,6 +32,9 @@ jobs:
           npx --no-install playwright install --with-deps --only-shell chromium
           npm run test:browser
 
+      - name: Check release website staging
+        run: bash tests/stage-website.sh
+
       - name: Check package
         run: npm pack --dry-run
 

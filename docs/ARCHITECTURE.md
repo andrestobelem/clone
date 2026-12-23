@@ -136,3 +136,14 @@ Issue activity stores the ordered criteria and each verification. Read events in
 6. Pass. Existing activity snapshots store assignment changes.
 7. Pass. A person can find assigned work that needs attention.
 8. Pass. An inactive assignment describes an issue, independent of actor activation.
+
+### Decision test for website deployment
+
+1. Pass. Only public website files from the release enter the deployment directory.
+2. Pass. Deployment is separate from local product operations.
+3. Pass. One browser check compares the displayed and copied commands with npm.
+4. Pass. GitHub records the release and deployment runs. The deployment uses a short-lived Google identity.
+5. Pass. Check the tag, commit, package integrity and website before deployment. A manual retry repeats these checks.
+6. Pass. No workspace records or snapshots are part of the release workflow.
+7. Pass. The website distributes the local installation commands.
+8. Pass. The commands retain the documented global and local storage modes.

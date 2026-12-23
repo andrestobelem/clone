@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
 import { checkWebsite } from "../scripts/check-website.mjs";
-import pkg from "../package.json" with { type: "json" };
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.env.STAGED_WEBSITE || ".";
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 test("Check the release tag and website commands without public services", async (t) => {
   const browser = await chromium.launch();
@@ -12,12 +16,12 @@ test("Check the release tag and website commands without public services", async
       const path = new URL(route.request().url()).pathname;
       if (path === "/")
         return route.fulfill({
-          path: "website/index.html",
+          path: join(root, "website/index.html"),
           contentType: "text/html",
         });
       if (path === "/script.js")
         return route.fulfill({
-          path: "website/script.js",
+          path: join(root, "website/script.js"),
           contentType: "application/javascript",
         });
       return route.abort();

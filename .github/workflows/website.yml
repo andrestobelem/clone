@@ -5,40 +5,128 @@ on:
     workflows: [Release]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Deploy a published tag (leave blank to verify only)"
+        required: false
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: clone-production-website
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.release_tag != '') ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: 24.15.0
+      - name: Check release and stage public files
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.event.workflow_run.head_branch }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+          export RELEASE_SHA="${RELEASE_SHA:-$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")}"
+          bash scripts/stage-website.sh "$RUNNER_TEMP/staged"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+      - name: Test the commands from the release
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install playwright install --with-deps --only-shell chromium
+          STAGED_WEBSITE="$RUNNER_TEMP/staged" node --test tests/website.mjs
+      - name: Wait for npm publication
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          PUBLICATION_RETRIES: "20"
+        run: node scripts/check-publication.mjs "$RUNNER_TEMP/staged/package.json"
+
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: 24.15.0
+      - name: Stage the same release and recheck npm
+        run: |
+          bash scripts/stage-website.sh "$RUNNER_TEMP/staged"
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund firebase-tools@16.0.1
+          node scripts/check-publication.mjs "$RUNNER_TEMP/staged/package.json"
+      - name: Get short-lived deployment credentials
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          project_id: gen-lang-client-0101349662
+          workload_identity_provider: ${{ vars.CLONE_HOSTING_PROVIDER }}
+          service_account: ${{ vars.CLONE_HOSTING_ACCOUNT }}
+      - name: Deploy Clone Hosting
+        run: |
+          cd "$RUNNER_TEMP/staged/website"
+          "$RUNNER_TEMP/tools/node_modules/.bin/firebase" deploy --project gen-lang-client-0101349662 --only hosting --non-interactive
+
   verify:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    needs: [prepare, deploy]
+    if: >-
+      always() && !cancelled() &&
+      (needs.deploy.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.release_tag == ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node.js
-        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
         with:
           node-version: 24.15.0
-          cache: npm
-
       - name: Install browser
         run: |
           npm ci --ignore-scripts
           npx --no-install playwright install --with-deps --only-shell chromium
-
       - name: Compare the website with npm latest
         env:
-          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           for attempt in {1..21}; do
             if npm run check:website; then
               exit 0
             fi
             if [[ -z "$RELEASE_TAG" || "$attempt" == 21 ]]; then
-              echo "::error::Website verification failed. Check the npm version and install commands above."
+              echo "::error::Check npm latest and Firebase Hosting."
               exit 1
             fi
             sleep 30

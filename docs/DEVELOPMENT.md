@@ -38,13 +38,32 @@ npm run test:browser
 
 CI runs these checks on pull requests and pushes to main. Chromium uses a temporary demo workspace on loopback. The tests check evidence submission, dependency navigation and agent activity filters. The test runner removes the workspace when the checks finish.
 
-## Website version checks
+## Website deployment and verification
 
-After a successful Release workflow, Verify published website compares the release tag with npm `latest`. It checks the public agent command and the displayed and copied commands for both installation modes. The workflow retries every 30 seconds up to 20 times while npm and Firebase update. A failure reports the mismatch in the run log. Check the registry and the site deployment before you run the website workflow again.
+After a successful Release tag push, Verify published website runs from main. It checks the GitHub release, tag and commit. It stages the public files from that commit and compares the Hosting configuration with main. If you add a public file, update the list in `scripts/stage-website.sh`.
 
-Run `npm run check:website` for one live check against npm. Set `RELEASE_TAG` to include the tag check. The manual GitHub workflow also runs one live check against npm. Neither command publishes a package or deploys the site.
+Chromium tests the staged commands. The workflow waits for npm latest to match the version and commit. It downloads the tarball and checks its SHA-512 integrity. It retries every 30 seconds up to 20 times. A separate job repeats the npm check before it obtains short-lived credentials. It deploys only the staged website to `clone-andrestobelem-prod`. The last job checks the public agent command and both displayed and copied installation commands against npm.
 
-`npm run test:browser` also checks the website files against the local package version and tests mismatches without public network requests.
+### Hosting identity
+
+Use [Workload Identity Federation](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) with GitHub OIDC. Set the repository variable `CLONE_HOSTING_PROVIDER` to the full provider resource name and `CLONE_HOSTING_ACCOUNT` to the service account email. Do not store a service account key. Use a dedicated pool. Map `google.subject=assertion.sub` and `attribute.repository_id=assertion.repository_id`. Restrict the provider to these claims.
+
+```text
+assertion.repository_owner_id == '4369467' &&
+assertion.repository_id == '1401962092' &&
+assertion.ref == 'refs/heads/main' &&
+assertion.workflow_ref == 'andrestobelem/clone/.github/workflows/website.yml@refs/heads/main' &&
+(assertion.event_name == 'workflow_run' || assertion.event_name == 'workflow_dispatch')
+```
+
+Grant the repository principal set for that pool and repository ID `roles/iam.workloadIdentityUser` on the deployment service account. Use a project role with `firebase.projects.get`, `resourcemanager.projects.get`, `firebasehosting.sites.get`, `firebasehosting.sites.list` and `firebasehosting.sites.update`. The project contains other sites. The project role can update them. Keep the fixed site check and restrict changes to the deployment workflow.
+
+### Checks and recovery
+
+- Run `bash tests/stage-website.sh` and `npm run test:browser` for offline release checks.
+- Run `RELEASE_TAG=v0.7.0 npm run check:website` with the current tag for a live check. A manual run with a blank release tag also checks the public site without deploying.
+- For a failed deployment, check npm latest, the release commit, identity and Hosting logs. Run Verify published website on main with the published tag in `release_tag` to repeat staging, deployment and verification. Do not republish npm or move the tag.
+- If only public verification failed, run the manual check with a blank tag first.
 
 ## Browser checks
 
