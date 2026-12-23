@@ -55,10 +55,21 @@ Use `--data -` for a JSON object through stdin or `--data @file.json` for a file
 
 List results contain `items` and `page.nextCursor`. Continue with `--cursor` until `nextCursor` is `null`. Use `batch --data @file.json` for multiple independent writes that must commit together.
 
+## Claim work and verify completion
+
+Use the same storage mode, actor and JSON output for each command. Replace capitalized values with the values from the last read.
+
+1. To select work, run `issues list --availability available --unassigned --status Todo`. Read the issue with `issues show ID`. Check its dependencies and acceptance criteria.
+2. Run `issues claim ID --actor ACTOR --if-revision REVISION`. Read the issue again. Start only if the assignee is your actor and the status is In Progress. If another actor took the issue, select another issue.
+3. Check the actual outcome. Use `issues evidence ID --kind test --reference COMMAND --result pass --actor ACTOR` for a passing test. Record a failure with `--result fail`. For a commit or artifact, use its kind and reference. Read the evidence ID from the issue.
+4. For each criterion, inspect the latest evidence for its reference. Use `issues verify ID --criterion-id CRITERION --evidence-id EVIDENCE --actor ACTOR --if-revision REVISION` only if that evidence demonstrates the outcome. For independent review, the reviewer must differ from both the assignee and the evidence author. Leave the issue open for another reviewer if necessary. Keep your actor identity.
+5. Read the issue after each verification. When every criterion has a null `problem`, use the latest revision for `issues update ID --status Done --actor ACTOR --if-revision REVISION`. Confirm the saved status.
+
 ## Recover
 
 Use the error category and returned recovery action:
 
+- `acceptance_incomplete` means the change failed. Read `unmet`, address each problem and check the current revision. Keep the criteria in place.
 - `invalid_input`: correct the arguments or payload.
 - `relationship_conflict`: read the current related records, then correct the relationship.
 - `record_conflict`: read the record again and retry with its current revision.
