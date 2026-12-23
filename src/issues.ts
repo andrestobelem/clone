@@ -132,6 +132,7 @@ export function mutateIssue(
     event(database, "issue", issueId, actor, "created", {
       title,
       status: String(status.name),
+      assigneeId: data.assigneeId ?? null,
     });
     if (data.criteria !== undefined || data.reviewMode !== undefined)
       setCriteria(database, issueId, actor, {
@@ -560,6 +561,46 @@ function issueStatus(database: Database, teamId: number, name?: string): Row {
   return row;
 }
 
+type IssueEvent = {
+  id: number;
+  actor_id: number | null;
+  created_at: string;
+  action: string;
+  payload: Record<string, unknown>;
+};
+
+function agentAssignment(issue: Row, history: IssueEvent[]) {
+  if (issue.assignee_kind !== "agent") return null;
+  let assignedAt = issue.created_at;
+  let lastActivity: Pick<IssueEvent, "id" | "action" | "created_at"> | null =
+    null;
+  let assignee: unknown;
+  // Replay in event order. Several actions can have the same timestamp.
+  for (const item of history.toSorted((a, b) => a.id - b.id)) {
+    const { payload, action, id, created_at } = item;
+    let next = assignee;
+    if (action === "claimed") next = item.actor_id;
+    if (
+      (action === "created" || action === "updated") &&
+      "assigneeId" in payload
+    )
+      next = payload.assigneeId;
+    if (action === "automation_applied" && Array.isArray(payload.changes)) {
+      for (const change of payload.changes)
+        if (isObject(change) && change.field === "assignee_id")
+          next = change.value;
+    }
+    if (next !== assignee) {
+      assignedAt = action === "created" ? issue.created_at : created_at;
+      lastActivity = null;
+      assignee = next;
+    }
+    if (item.actor_id === issue.assignee_id && action !== "automation_applied")
+      lastActivity = { id, action, created_at };
+  }
+  return { assignedAt, lastActivity };
+}
+
 export function issueRow(
   database: Database,
   issueId: number,
@@ -678,5 +719,9 @@ export function issueRow(
     }
     return { ...entry, payload };
   });
+  output.agentAssignment = agentAssignment(
+    result,
+    output.activity as IssueEvent[],
+  );
   return output;
 }

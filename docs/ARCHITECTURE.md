@@ -125,3 +125,14 @@ Issue activity stores the ordered criteria and each verification. Read events in
 6. Pass. Existing activity snapshots carry correction requests and verifications.
 7. Pass. A reviewer can return local work for correction.
 8. Pass. A correction request concerns one verification of one acceptance criterion.
+
+### Decision test for inactive agent assignments
+
+1. Pass. Assignment history stays in the local workspace.
+2. Pass. The browser uses issue details and its clock.
+3. Pass. Browser, CLI and HTTP reads use the same issue projection.
+4. Pass. The projection uses actor IDs and excludes automated actions.
+5. Pass. The indicator cannot change the assignment or the issue status.
+6. Pass. Existing activity snapshots store assignment changes.
+7. Pass. A person can find assigned work that needs attention.
+8. Pass. An inactive assignment describes an issue, independent of actor activation.

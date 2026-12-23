@@ -125,6 +125,7 @@ it("allows exactly one concurrent CLI claim and lets the winner take other work"
     revision: 2,
     status: "In Progress",
     assignee_id: winner,
+    agentAssignment: { lastActivity: { action: "claimed" } },
   });
   expect(
     stored.activity.filter((e: Row) => e.action === "claimed"),
@@ -202,4 +203,67 @@ it("rolls back the claim and history if an automation overrides In Progress", ()
     }),
   ).toThrow(/automation/);
   expect(show()).toBe(before);
+});
+
+it("tracks only the current agent assignment and its own issue actions", () => {
+  const { paths, create, args } = fixture();
+  const agentId = Number(
+    (
+      action(paths, "POST", "/api/agents", { key: "owner", name: "Owner" })
+        .agent as Row
+    ).id,
+  );
+  const { identifier } = create("Activity", { assigneeId: agentId });
+  const route = "/api/issues/" + identifier;
+  const show = () =>
+    JSON.parse(
+      execFileSync(process.execPath, [...args, "show", identifier], {
+        encoding: "utf8",
+      }),
+    );
+  const assign = (assigneeId: number | null) =>
+    action(paths, "PATCH", route, { assigneeId, ifRevision: show().revision });
+  const initial = show();
+  expect(initial.agentAssignment).toEqual({
+    assignedAt: initial.created_at,
+    lastActivity: null,
+  });
+  action(paths, "POST", route + "/comments", {
+    body: "Started",
+    actorId: agentId,
+  });
+  const active = show();
+  expect(active.agentAssignment.lastActivity).toMatchObject({
+    action: "commented",
+    id: active.activity[0].id,
+  });
+  action(paths, "POST", route + "/comments", { body: "Any news?" });
+  assign(agentId);
+  expect(show().agentAssignment).toEqual(active.agentAssignment);
+  assign(1);
+  expect(show().agentAssignment).toBeNull();
+  assign(agentId);
+  expect(show().agentAssignment.lastActivity).toBeNull();
+  action(paths, "POST", route + "/evidence", {
+    actorId: agentId,
+    kind: "commit",
+    reference: "abc",
+  });
+  expect(show().agentAssignment.lastActivity.action).toBe("evidence_recorded");
+  assign(null);
+  expect(show().agentAssignment).toBeNull();
+
+  action(paths, "POST", "/api/automations", {
+    teamId: 1,
+    name: "Assign",
+    trigger: { event: "issue.updated" },
+    condition: {},
+    action: { assignTo: agentId },
+  });
+  assign(1);
+  const automated = show();
+  expect(automated.agentAssignment).toEqual({
+    assignedAt: automated.activity[0].created_at,
+    lastActivity: null,
+  });
 });

@@ -181,6 +181,10 @@ An unassigned issue has null assignee fields. Agent names use the existing ` (Ag
 
 Constitutional check for this extension: 1 Pass, records stay local; 2 Pass, no hosted service is required; 3 Pass, all interfaces share issue composition; 4 Pass, actor attribution is unchanged; 5 Pass, reads do not change data and revisions remain explicit; 6 Pass, snapshot format is unchanged; 7 Pass, summaries support local issue planning; 8 Pass, existing glossary terms are used.
 
+## Agent assignments
+
+Issue details include `agentAssignment`. It is null for unassigned issues and human assignees. Otherwise it contains `assignedAt` and `lastActivity`. The latter is null until the assigned agent acts on the issue. An action supplies `id`, `action` and `created_at`. Use the assignment time when the agent has not acted. The history includes claims, direct assignments and automation assignments. For older creation events without an assignee field, use the earliest recorded assignment in the current run or the issue creation time if none exists.
+
 ## Project activity
 
 Project activity entries include the event ID. Bootstrap includes activity for archived projects. Entries use descending event time and then descending event ID. The actor ID identifies the actor even after deactivation.

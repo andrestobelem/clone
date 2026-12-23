@@ -26,6 +26,9 @@ A software actor with a persistent identity in the workspace.
 **Agent activity**:
 The history of issue and project actions and work evidence attributed to an agent. An assignment alone does not establish that the agent performed work.
 
+**Inactive agent assignment**:
+An open issue assigned to an agent with no recorded activity by that agent on the issue for the selected interval. The interval starts at assignment if the agent has not acted since then.
+
 **Participant**:
 An actor linked to a team or project. A participant can be a member or an agent.
 

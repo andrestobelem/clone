@@ -71,6 +71,7 @@ Issues have a team, identifier, title, workflow status, and priority. Optional f
 - Team views lists views for the selected team. Opening an issue view with a team selects that team and displays the saved view name.
 - My issues can show assigned, created, subscribed, or actor activity records across teams.
 - Pending reviews lists open, unarchived issues across teams with at least one unmet criterion. Each entry shows the review mode, unmet criteria and work evidence. Open the issue to verify it. Refresh to see changes from other actors.
+- For an issue assigned to an agent, show the assignment time and the latest issue action by that agent during the current assignment. A claim counts as an action. Automated actions and other actors’ actions do not count. Reassignment starts a new interval. Assigning the same agent again does not reset it.
 - Agent activity shows issue and project events across teams, newest first. Each work evidence entry appears once with its reference, result and summary when present. The view includes inactive agents. Archived records have no navigation link.
 - Select an agent, Work evidence or Failed tests to filter the history. Failed tests includes only test evidence with a fail result. Open an issue or project and return to keep the filters. Select Refresh to read changes from other clients. Show more displays the next 50 entries.
 - Inbox supports unread filtering, individual actions, and selected-item or all-item actions for the current actor.
