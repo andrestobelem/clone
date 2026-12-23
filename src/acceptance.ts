@@ -6,6 +6,13 @@ import { event, fail, isObject, parseJson } from "./workspace-helpers.js";
 
 type Criterion = { id: string; text: string };
 type ReviewMode = "self" | "independent";
+type Correction = {
+  reason: string;
+  requestedBy: string;
+  requesterId: number;
+  requestedAt: string;
+  verification: Check;
+};
 type Check = {
   evidenceId: number;
   reviewerId: number;
@@ -13,7 +20,10 @@ type Check = {
   verifiedAt: string;
 };
 
-function definitions(database: Database, issueId: number) {
+function definitions(
+  database: Database,
+  issueId: number,
+): { criteria: Criterion[]; reviewMode: ReviewMode } {
   const latest = one(
     database,
     `SELECT payload FROM activity_events WHERE entity_type='issue'
@@ -99,13 +109,14 @@ export function acceptance(
   evidence: Row[],
 ) {
   const { criteria, reviewMode } = definitions(database, issueId);
+  const corrections = new Map<string, Correction[]>();
   const checks = new Map<string, Check>();
   if (criteria.length) {
     for (const row of rows(
       database,
-      `SELECT e.payload,e.actor_id,e.created_at,a.name AS reviewer
+      `SELECT e.action,e.payload,e.actor_id,e.created_at,a.name AS reviewer
       FROM activity_events e JOIN actors a ON a.id=e.actor_id
-      WHERE e.entity_type='issue' AND e.entity_id=? AND e.action='criterion_verified' ORDER BY e.id`,
+      WHERE e.entity_type='issue' AND e.entity_id=? AND e.action IN ('criterion_verified','changes_requested') ORDER BY e.id`,
       issueId,
     )) {
       const payload = parseJson(row.payload, null);
@@ -115,6 +126,27 @@ export function acceptance(
         !Number.isInteger(payload.evidenceId)
       )
         fail("Invalid verification in issue history");
+      if (row.action === "changes_requested") {
+        const verification = checks.get(payload.criterionId);
+        if (
+          !verification ||
+          verification.evidenceId !== payload.evidenceId ||
+          typeof payload.reason !== "string" ||
+          !payload.reason.trim()
+        )
+          fail("Invalid correction request in issue history");
+        const history = corrections.get(payload.criterionId) ?? [];
+        history.push({
+          reason: payload.reason,
+          requestedBy: String(row.reviewer),
+          requesterId: Number(row.actor_id),
+          requestedAt: String(row.created_at),
+          verification,
+        });
+        corrections.set(payload.criterionId, history);
+        checks.delete(payload.criterionId);
+        continue;
+      }
       checks.set(payload.criterionId, {
         evidenceId: Number(payload.evidenceId),
         reviewerId: Number(row.actor_id),
@@ -127,6 +159,7 @@ export function acceptance(
     reviewMode,
     criteria: criteria.map((c) => {
       const verification = checks.get(c.id) ?? null;
+      const requests = corrections.get(c.id) ?? [];
       const problem = verification
         ? reviewProblem(
             reviewMode,
@@ -135,21 +168,34 @@ export function acceptance(
             verification.evidenceId,
             verification.reviewerId,
           )
-        : "Verify with evidence";
-      return { ...c, verification, problem };
+        : requests.length
+          ? "Changes requested — " + requests.at(-1)!.reason
+          : "Verify with evidence";
+      return { ...c, verification, problem, corrections: requests };
     }),
   };
 }
 
 function reviewProblem(
-  mode: string,
+  mode: ReviewMode,
   assignee: unknown,
   evidence: Row[],
   evidenceId: number,
   reviewer: number,
 ) {
   const problem = evidenceProblem(evidence, evidenceId);
-  if (problem) return problem;
+  return (
+    problem ?? reviewerProblem(mode, assignee, evidence, evidenceId, reviewer)
+  );
+}
+
+function reviewerProblem(
+  mode: ReviewMode,
+  assignee: unknown,
+  evidence: Row[],
+  evidenceId: number,
+  reviewer: number,
+) {
   if (
     mode === "independent" &&
     (assignee === reviewer ||
@@ -185,29 +231,58 @@ export function changeAcceptance(
       !criteria.some((c) => c.id === criterionId)
     )
       fail("Choose a current criterion from this issue");
-    if (
-      typeof evidenceId !== "number" ||
-      !Number.isSafeInteger(evidenceId) ||
-      evidenceId < 1
-    )
-      fail("Choose an evidence ID");
     const evidence = rows(
       database,
       "SELECT * FROM work_evidence WHERE issue_id=?",
       issueId,
     );
-    const problem = reviewProblem(
-      reviewMode,
-      issue.assignee_id,
-      evidence,
-      evidenceId,
-      actor,
-    );
-    if (problem) throw new RelationshipConflictError(problem);
-    event(database, "issue", issueId, actor, "criterion_verified", {
-      criterionId,
-      evidenceId,
-    });
+    if (action === "request-changes") {
+      if (typeof data.reason !== "string" || !data.reason.trim())
+        fail("Enter a reason for the correction request");
+      const current = acceptance(
+        database,
+        issueId,
+        issue.assignee_id,
+        evidence,
+      ).criteria.find((c) => c.id === criterionId)!;
+      if (!current.verification)
+        throw new RelationshipConflictError(
+          "Choose a verification before requesting changes",
+        );
+      const target = current.verification.evidenceId;
+      const conflict = reviewerProblem(
+        reviewMode,
+        issue.assignee_id,
+        evidence,
+        target,
+        actor,
+      );
+      if (conflict) throw new RelationshipConflictError(conflict);
+      event(database, "issue", issueId, actor, "changes_requested", {
+        criterionId,
+        evidenceId: target,
+        reason: data.reason.trim(),
+      });
+    } else {
+      if (
+        typeof evidenceId !== "number" ||
+        !Number.isSafeInteger(evidenceId) ||
+        evidenceId < 1
+      )
+        fail("Choose an evidence ID");
+      const problem = reviewProblem(
+        reviewMode,
+        issue.assignee_id,
+        evidence,
+        evidenceId,
+        actor,
+      );
+      if (problem) throw new RelationshipConflictError(problem);
+      event(database, "issue", issueId, actor, "criterion_verified", {
+        criterionId,
+        evidenceId,
+      });
+    }
   }
   run(database, "UPDATE issues SET updated_at=? WHERE id=?", stamp, issueId);
 }

@@ -109,7 +109,7 @@ function revisionTarget(
   )
     return { table: "actors", key: "id", value: Number(agent[1]) };
   const issue = route.match(
-    /^\/api\/issues\/([^/]+)(?:\/(restore|claim|criteria|verify))?$/,
+    /^\/api\/issues\/([^/]+)(?:\/(restore|claim|criteria|verify|request-changes))?$/,
   );
   if (
     issue &&

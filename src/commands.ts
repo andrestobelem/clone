@@ -11,6 +11,7 @@ export const fieldTypes: Readonly<Record<string, FieldType>> = {
   criteria: "json",
   reviewMode: "string",
   criterionId: "string",
+  reason: "string",
   evidenceId: "integer",
   actorId: "integer",
   ifRevision: "integer",
@@ -206,6 +207,12 @@ export const actions: Readonly<
       "/api/issues/{id}/criteria",
       ["criteria", "reviewMode", "ifRevision"],
       ["criteria", "ifRevision"],
+    ),
+    "request-changes": action(
+      "POST",
+      "/api/issues/{id}/request-changes",
+      ["criterionId", "reason", "ifRevision"],
+      ["criterionId", "reason", "ifRevision"],
     ),
     verify: action(
       "POST",

@@ -75,6 +75,9 @@ A testable outcome that an issue must satisfy.
 **Verification**:
 An actor’s confirmation that specific work evidence demonstrates an acceptance criterion.
 
+**Correction request**:
+A reviewer’s decision that a previous verification needs another review. The reason describes what needs correction.
+
 **Pending review**:
 An open, unarchived issue with at least one acceptance criterion that lacks a valid verification.
 

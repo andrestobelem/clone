@@ -52,6 +52,8 @@ A project can only contain issues from its linked teams. A cycle belongs to the 
 
 Use `node bin/clone.js issues list --availability available --unassigned --status Todo --json` with the selected storage option. Use `issues claim IDENTIFIER --actor ID --if-revision REVISION --json` with the same storage. Read the issue again. Confirm the assignee and In Progress status before you start work. On a conflict, select work again. See [Issue claims](CLI.md#claim-an-issue).
 
+For a correction request, read the latest reason in the criterion’s `corrections`. Address it before another verification. See [Review acceptance criteria](CLI.md#review-acceptance-criteria).
+
 ## Handle failures
 
 Use `--json` to receive a JSON error on stderr. Check the exit code before parsing stdout.

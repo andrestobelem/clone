@@ -305,7 +305,7 @@ export function mutateIssue(
     return { ok: true };
   }
   const action = route.match(
-    /^\/api\/issues\/([^/]+)\/(restore|comments|evidence|attachments|relations|criteria|verify)$/,
+    /^\/api\/issues\/([^/]+)\/(restore|comments|evidence|attachments|relations|criteria|verify|request-changes)$/,
   );
   if (!action) return null;
   const issue = one(
@@ -317,7 +317,9 @@ export function mutateIssue(
   const issueId = Number(issue.id);
   if (
     method === "POST" &&
-    (action[2] === "criteria" || action[2] === "verify")
+    (action[2] === "criteria" ||
+      action[2] === "verify" ||
+      action[2] === "request-changes")
   ) {
     changeAcceptance(database, issueId, actor, action[2], data, stamp);
     return { issue: issueRow(database, issueId) as JsonValue };

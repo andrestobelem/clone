@@ -251,6 +251,14 @@ node bin/clone.js --local issues show CLN-12 --json
 node bin/clone.js --local issues verify CLN-12 --actor 1 --if-revision 3 --criterion-id CRITERION_ID --evidence-id 7 --json
 ```
 
+To return a verified criterion for correction, use the revision from the latest read.
+
+```sh
+node bin/clone.js --local issues request-changes CLN-12 --actor 1 --if-revision 4 --criterion-id CRITERION_ID --reason "Include the offline test result" --json
+```
+
+Read the issue again. Check the reason in `corrections`. Verify the outcome again after the correction. You can use the same evidence if it remains valid and demonstrates the outcome. Use clients that support correction requests. Older clients can ignore a request and allow completion.
+
 The criteria command replaces the complete list. Review the evidence before verification. See [Acceptance criteria](API.md#acceptance-criteria) for eligibility and history.
 
 Completion with unmet criteria fails with exit code 3 and `acceptance_incomplete`. Inspect `unmet` for the affected criteria and reasons. A Batch reports the error in its cause and rolls back all operations. Verify each outcome and read the latest revision before trying again.

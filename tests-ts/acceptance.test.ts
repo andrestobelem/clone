@@ -324,3 +324,71 @@ it("returns the CLI and Batch conflict without partial writes", () => {
   });
   expect(show()).toEqual(before);
 });
+
+it("keeps rejected checks through restore and requires a fresh review", () => {
+  const { paths, route, post, show, cli, criteria, evidence, check } =
+    fixture();
+  const [a, b] = criteria();
+  const id = a!.id;
+  const proof = evidence("abc");
+  const request = {
+    criterionId: id,
+    reason: "Check the report",
+    ifRevision: 1,
+  };
+  expect(() => post("request-changes", request)).toThrow(
+    /Choose a verification/,
+  );
+  check(id, proof);
+  check(b!.id, proof);
+  const before = show();
+  expect(() => post("request-changes", request)).toThrow(/record changed/);
+  expect(() =>
+    post("request-changes", { ...request, ifRevision: 3, reason: "  " }),
+  ).toThrow(/reason/);
+  expect(show()).toEqual(before);
+  const issue = cli(
+    "request-changes",
+    "--actor",
+    "2",
+    "--if-revision",
+    "3",
+    "--criterion-id",
+    id,
+    "--reason",
+    " Check the report ",
+  ).issue;
+  expect(issue.criteria[0]).toMatchObject({
+    verification: null,
+    problem: expect.stringContaining(request.reason),
+    corrections: [
+      {
+        requesterId: 2,
+        reason: request.reason,
+        verification: { reviewerId: 1, evidenceId: proof },
+      },
+    ],
+  });
+  expect(issue.criteria[1].problem).toBeNull();
+  const pending = show();
+  importSnapshot(paths, { force: true });
+  expect(show()).toEqual(pending);
+  const close = () =>
+    action(paths, "PATCH", route, {
+      ifRevision: Number(show().revision),
+      status: "Done",
+    });
+  expect(close).toThrow(/Check the report/);
+  expect(() => post("request-changes", { ...request, ifRevision: 4 })).toThrow(
+    /Choose a verification/,
+  );
+  check(id, evidence("corrected"));
+  expect(criteria()[0]).toMatchObject({
+    problem: null,
+    corrections: issue.criteria[0].corrections,
+  });
+  close();
+  expect(() => post("request-changes", { ...request, ifRevision: 6 })).toThrow(
+    /Reopen/,
+  );
+});

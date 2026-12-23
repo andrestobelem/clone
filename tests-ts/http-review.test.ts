@@ -196,8 +196,36 @@ describe("HTTP input and revision regressions", () => {
     expect(
       (await send(url + "/verify", "POST", { ...review, actorId: 2 })).status,
     ).toBe(200);
+    const correction = {
+      criterionId: review.criterionId,
+      reason: "Fix the report",
+      ifRevision: 2,
+    };
     expect(
-      (await send(url, "PATCH", { ifRevision: 2, status: "Done" })).status,
+      (await send(url + "/request-changes", "POST", correction)).status,
+    ).toBe(400);
+    expect(
+      (
+        await send(url + "/request-changes", "POST", {
+          ...correction,
+          actorId: 2,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await send(url, "PATCH", { ifRevision: 3, status: "Done" })).status,
+    ).toBe(409);
+    expect(
+      (
+        await send(url + "/verify", "POST", {
+          ...review,
+          ifRevision: 3,
+          actorId: 2,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await send(url, "PATCH", { ifRevision: 4, status: "Done" })).status,
     ).toBe(200);
   });
 

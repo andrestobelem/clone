@@ -203,6 +203,8 @@ Issue creation accepts an optional `criteria` array of distinct, nonempty single
 - `POST /api/issues/IDENTIFIER/criteria` replaces the list. Supply `criteria`, `ifRevision` and optionally `reviewMode`. Omit the mode to keep it. An empty array removes all criteria. Unchanged text keeps the same criterion ID.
 - `POST /api/issues/IDENTIFIER/verify` requires `criterionId`, `evidenceId` and `ifRevision`. Use a current criterion and the latest evidence for its kind and reference on the same issue. Tests must pass. Failed evidence is invalid. In independent mode the reviewer must differ from the assignee and evidence author.
 
-Both actions use the selected actor, advance the issue revision and return the updated issue. The activity history retains previous definitions and checks. Clone records the reviewer's decision. It does not run a command or fetch an artifact.
+- `POST /api/issues/IDENTIFIER/request-changes` requires `criterionId`, a nonempty `reason` and `ifRevision`. The criterion must have a current verification. Independent review excludes the assignee and evidence author. The request clears the current verification and sets `problem`. The criterion keeps a `corrections` array in chronological order. Each entry contains `reason`, `requesterId`, `requestedBy`, `requestedAt` and the prior `verification`.
+
+All three actions use the selected actor, advance the issue revision and return the updated issue. The activity history retains previous definitions and checks. Clone records the reviewer's decision. It does not run a command or fetch an artifact.
 
 An attempt to enter the Completed workflow category with unmet criteria returns HTTP 409 with code `acceptance_incomplete`. The `unmet` array gives each criterion ID, text and problem. The transaction rolls back. This also applies when an automation selects a Completed status.

@@ -114,3 +114,14 @@ Issue activity stores the ordered criteria and each verification. Read events in
 6. Pass. Existing activity and evidence records preserve the history in format 3 snapshots.
 7. Pass. The checks support local issue review.
 8. Pass. Acceptance criteria and verification refer to work evidence in the glossary.
+
+### Decision test for correction requests
+
+1. Pass. The workspace owner retains the issue and all decisions.
+2. Pass. Review uses only local records.
+3. Pass. The command catalog routes CLI, Batch and browser requests to one action.
+4. Pass. Each request records the actor, reason and previous verification.
+5. Pass. Revision checks protect newer reviews. A transaction records the request.
+6. Pass. Existing activity snapshots carry correction requests and verifications.
+7. Pass. A reviewer can return local work for correction.
+8. Pass. A correction request concerns one verification of one acceptance criterion.
