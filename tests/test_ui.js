@@ -324,3 +324,16 @@ test('Saved issue views restore availability and older views default to All', ()
   assert.equal(m.run('applyView({id:1,filters:{availability:"Blocked"}});filters.availability'), 'Blocked');
   assert.equal(m.run('applyView({id:2,filters:{priority:"High"}});filters.availability'), 'All');
 });
+
+test('Work evidence shows the latest entry first and escapes user text', () => {
+  const m = model();
+  assert.match(m.run('workEvidence([])'), /No evidence recorded/);
+  const entries = [
+    {kind:'commit',reference:'abc123',actor:'Alex',created_at:'2026-01-01T00:00:00Z'},
+    {kind:'artifact',reference:'<img>',actor:'A & B',created_at:'2026-01-02T00:00:00Z'},
+    {kind:'test',reference:'npm test',result:'fail',summary:'<script>',actor:'Codex (Agent)',created_at:'2026-01-03T00:00:00Z'}
+  ];
+  const html = m.run(`workEvidence(${JSON.stringify(entries)})`);
+  assert.match(html, /Test.*Fail.*Codex \(Agent\).*2026-01-03.*npm test.*&lt;script&gt;.*Artifact.*A &amp; B.*&lt;img&gt;.*Commit.*abc123/);
+  assert.doesNotMatch(html, /<script>|<img>|undefined|null/);
+});

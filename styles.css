@@ -146,3 +146,13 @@ body{min-width:360px}
 }
 .dark-theme .blocked-badge { background: #522c2a; color: #ffc4bb; }
 .board-card .blocked-badge { margin-left: 6px; }
+
+.evidence-list { list-style: none; margin: 0; padding: 0; font-size: 12px; overflow-wrap: anywhere; }
+.evidence-list li { padding: 10px 0; }
+.evidence-list li + li { border-top: 1px solid var(--line); }
+.evidence-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
+.evidence-meta time { margin-left: auto; font-size: 11px; opacity: .8; }
+.evidence-result { padding: 2px 6px; border-radius: 5px; background: #8882; font-size: 11px; }
+.evidence-result.pass { color: #17613e; background: #dff5e8; }
+.evidence-result.fail { color: #942f23; background: #fce7e4; }
+.evidence-list p { white-space: pre-wrap; margin: 5px 0 0; line-height: 1.5; }
