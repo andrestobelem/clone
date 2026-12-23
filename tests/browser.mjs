@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { chromium } from "playwright";
+
+async function serve(directory) {
+  const socket = createServer();
+  socket.listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const { port } = socket.address();
+  await new Promise((resolve) => socket.close(resolve));
+  const child = spawn(
+    process.execPath,
+    ["bin/clone.js", "--data-dir", directory, "serve", "--port", String(port)],
+    {
+      env: { ...process.env, CLONE_HOST: "127.0.0.1" },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  const exited = once(child, "exit");
+  const stop = async () => {
+    child.kill();
+    await exited;
+  };
+  try {
+    await Promise.race([
+      once(child.stdout, "data", { signal: AbortSignal.timeout(15000) }),
+      exited.then(() => {
+        throw new Error("Clone failed to start");
+      }),
+    ]);
+    return { stop, url: `http://127.0.0.1:${port}` };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+test("Agent workflows in Chromium", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "clone-browser-"));
+  const env = { ...process.env };
+  delete env.CLONE_ACTOR_ID;
+  function cli(...args) {
+    return JSON.parse(
+      execFileSync(
+        process.execPath,
+        ["bin/clone.js", "--data-dir", directory, ...args, "--json"],
+        { env, encoding: "utf8" },
+      ),
+    );
+  }
+  let browser, server;
+  try {
+    cli("init", "--demo");
+    const agent = (key) =>
+      cli("agents", "create", "--actor", "1", "--key", key, "--name", key)
+        .agent;
+    const a = agent("builder"),
+      b = agent("reviewer");
+    for (const [actor, result, reference] of [
+      [a, "fail", "build failed"],
+      [a, "pass", "build passed"],
+      [b, "fail", "review failed"],
+    ]) {
+      cli(
+        "issues",
+        "evidence",
+        "PRO-93",
+        "--actor",
+        String(actor.id),
+        "--kind",
+        "test",
+        "--reference",
+        reference,
+        "--result",
+        result,
+      );
+    }
+    server = await serve(directory);
+    browser = await chromium.launch();
+    const page = await browser.newPage();
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const button = (name) => page.getByRole("button", { name });
+    const open = async () => {
+      await page.goto(server.url);
+      await button(/^PRO-93 /).click();
+    };
+    await t.test(
+      "Save evidence and verify the stored actor and result",
+      async () => {
+        await open();
+        await button("Add evidence").click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("Evidence type").selectOption("test");
+        await dialog.getByLabel("Result").selectOption("fail");
+        await dialog.getByLabel("Reference").fill("human check");
+        await dialog.getByLabel("Summary").fill("Example failure");
+        await dialog.getByRole("button", { name: "Save evidence" }).click();
+        await page.getByText("human check", { exact: true }).waitFor();
+        const stored = cli("issues", "show", "PRO-93").evidence.filter(
+          (e) => e.reference === "human check",
+        );
+        assert.equal(stored.length, 1);
+        assert.deepEqual(
+          [stored[0].actor_id, stored[0].result, stored[0].summary],
+          [1, "fail", "Example failure"],
+        );
+      },
+    );
+    await t.test(
+      "Open a dependent issue and return through its blocker",
+      async () => {
+        await open();
+        await page.getByRole("heading", { name: "Blocks (1)" }).waitFor();
+        await button(/^PRO-241 ·/).click();
+        await page.getByRole("heading", { name: "Blocked by (1)" }).waitFor();
+        await button(/^PRO-93 ·/).click();
+        await page.getByRole("heading", { name: "Blocks (1)" }).waitFor();
+      },
+    );
+    await t.test(
+      "Filter failures by agent and keep the selection after navigation",
+      async () => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(server.url);
+        await button("Agent activity").click();
+        const agentFilter = page.getByRole("combobox", {
+          name: "Agent",
+          exact: true,
+        });
+        const show = page.getByRole("combobox", { name: "Show" });
+        const references = page.locator("main code");
+        await show.selectOption("failed");
+        assert.deepEqual((await references.allTextContents()).sort(), [
+          "build failed",
+          "review failed",
+        ]);
+        await agentFilter.selectOption(String(a.id));
+        assert.deepEqual(await references.allTextContents(), ["build failed"]);
+        await button(/^PRO-93 ·/).click();
+        await button("← Agent activity").click();
+        assert.equal(await agentFilter.inputValue(), String(a.id));
+        assert.equal(await show.inputValue(), "failed");
+        assert.deepEqual(await references.allTextContents(), ["build failed"]);
+      },
+    );
+    assert.deepEqual(errors, []);
+    assert.equal(cli("doctor").healthy, true);
+  } finally {
+    await browser?.close();
+    await server?.stop();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

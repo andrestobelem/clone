@@ -27,6 +27,17 @@ The checks format and type-check the TypeScript source. They also run the runtim
 
 Add a regression test for each behavior bug. Test rejected changes and confirm that storage remains unchanged after failure. Do not add tests that only copy implementation details.
 
+## Automated browser checks
+
+Run these commands after `npm ci`. On Linux, add `--with-deps` to the install command if Chromium needs system libraries.
+
+```sh
+npx --no-install playwright install --only-shell chromium
+npm run test:browser
+```
+
+CI runs these checks on pull requests and pushes to main. Chromium uses a temporary demo workspace on loopback. The tests check evidence submission, dependency navigation and agent activity filters. The test runner removes the workspace when the checks finish.
+
 ## Browser checks
 
 Reload after changes because there is no hot reload. Use temporary storage for this checklist:
