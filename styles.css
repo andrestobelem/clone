@@ -176,3 +176,10 @@ body{min-width:360px}
 .criteria-list button { flex-shrink: 0; }
 #acceptance-form .wide, #unmet-form .wide { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
 #acceptance-form select { max-width: 100%; }
+.review-buttons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.correction-history { margin-top: 6px; font-size: 12px; }
+.correction-history summary { cursor: pointer; }
+.correction-history p { white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: 8px; }
+@media (max-width: 600px) {
+  .criteria-list li { flex-wrap: wrap; }
+}

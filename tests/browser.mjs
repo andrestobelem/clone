@@ -173,6 +173,42 @@ test("Agent workflows in Chromium", async (t) => {
         reviewed.criteria[0].verification.evidenceId,
         reviewed.evidence.find((e) => e.result === "pass").id,
       );
+      await button("Request changes").click();
+      const reason = "Explain <offline> coverage";
+      await page.getByLabel("Reason").fill("   ");
+      await button("Send request").click();
+      await page
+        .getByText("Enter a reason for the correction request")
+        .waitFor();
+      await page.getByLabel("Reason").fill(reason);
+      await button("Send request").click();
+      await page.getByText(/0 of 1 verified/).waitFor();
+      assert.equal(read().criteria[0].corrections[0].reason, reason);
+      await status.selectOption("Done");
+      await page
+        .getByRole("alert")
+        .getByText(/Explain <offline>/)
+        .waitFor();
+      await button("Back to work").click();
+      await button("Pending reviews").click();
+      await page
+        .locator("article")
+        .getByText(/Explain <offline>/)
+        .waitFor();
+      await button(/^PRO-93 ·/).click();
+      await button(/^Verify$/).click();
+      await choose("pass");
+      await button("Confirm verification").click();
+      await page.getByText(/1 of 1 verified/).waitFor();
+      await page.getByText("Correction history (1)").click();
+      await page
+        .locator(".correction-history p")
+        .getByText(/build passed/)
+        .waitFor();
+      assert.deepEqual(
+        read().criteria[0].corrections[0].verification,
+        reviewed.criteria[0].verification,
+      );
       await status.selectOption("Done");
       await page.getByText(/Reopen the issue/).waitFor();
       assert.equal(read().status, "Done");
@@ -192,7 +228,7 @@ test("Agent workflows in Chromium", async (t) => {
           "--actor",
           "1",
         ).issue;
-        await page.goto(server.url);
+        await page.goto(server.url + "/?claim=" + issue.identifier + "#issues");
         await button(new RegExp("^" + issue.identifier + " ")).click();
         await claim.waitFor();
         if (race)

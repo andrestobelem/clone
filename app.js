@@ -364,6 +364,17 @@ function workEvidence(entries = []) {
     : '<small class="muted">No evidence recorded yet.</small>';
   return '<section class="detail-section"><div class="section-heading"><h3>Work evidence</h3><button class="tiny-button" data-action="add-evidence">Add evidence</button></div>' + rows + '</section>';
 }
+function correctionHistory(criterion, evidence) {
+  if (!criterion.corrections?.length) return "";
+  const entries = criterion.corrections.slice().reverse().map(request => {
+    const check = request.verification;
+    const reference = evidence.find(e => e.id === check.evidenceId)?.reference;
+    return '<p><strong>' + esc(request.requestedBy) + '</strong> · ' + esc(new Date(request.requestedAt).toLocaleString()) +
+      '<br>' + esc(request.reason) + '<small>Verified by ' + esc(check.reviewer) + ' · ' +
+      esc(new Date(check.verifiedAt).toLocaleString()) + ' · #' + esc(check.evidenceId) + ' ' + esc(reference || "") + '</small></p>';
+  }).join("");
+  return '<details class="correction-history"><summary>Correction history (' + criterion.corrections.length + ')</summary>' + entries + '</details>';
+}
 function acceptanceSection(issue) {
   const criteria = issue.criteria || [];
   const completed = issue.status_category === "Completed";
@@ -375,7 +386,9 @@ function acceptanceSection(issue) {
     const entry = issue.evidence.find(e => e.id === check?.evidenceId);
     const detail = c.problem || ("Verified by " + check.reviewer + " · " + new Date(check.verifiedAt).toLocaleString() + " · " + entry.kind + " · " + entry.reference);
     const verify = !completed && issue.evidence.length ? '<button class="tiny-button" data-action="verify-criterion" data-criterion-id="' + esc(c.id) + '">' + (c.problem ? "Verify" : "Review again") + '</button>' : "";
-    return '<li><div><strong>' + esc(c.text) + '</strong><small class="muted">' + esc(detail) + '</small></div>' + verify + '</li>';
+    const request = !completed && check ? '<button class="tiny-button" data-action="request-changes" data-criterion-id="' + esc(c.id) + '">Request changes</button>' : "";
+    return '<li><div><strong>' + esc(c.text) + '</strong><small class="muted">' + esc(detail) + '</small>' +
+      correctionHistory(c, issue.evidence) + '</div><div class="review-buttons">' + verify + request + '</div></li>';
   }).join("");
   const hint = completed ? "Reopen the issue to edit criteria or verify evidence." : criteria.length && !issue.evidence.length ? "Add work evidence below before you verify a criterion." : "";
   return '<section class="detail-section"><div class="section-heading"><h3>Acceptance criteria</h3>' + edit + '</div><small class="muted">' + (criteria.length ? count + " of " + criteria.length + " verified · " + mode : "No criteria required.") + '</small><ol class="criteria-list">' + rows + '</ol><small class="muted">' + hint + '</small></section>';
@@ -383,8 +396,14 @@ function acceptanceSection(issue) {
 function openAcceptance(node) {
   const issue = data.issues.find(i => i.identifier === selectedIssue);
   const criterionId = node.dataset.criterionId;
+  const request = node.dataset.action === "request-changes";
   let fields;
-  if (criterionId) {
+  if (request) {
+    const criterion = issue.criteria.find(c => c.id === criterionId);
+    const entry = issue.evidence.find(e => e.id === criterion.verification.evidenceId);
+    fields = '<div class="wide"><strong>' + esc(criterion.text) + '</strong><p>' + esc(entry.reference) + '</p>Another verification will be required.</div>' +
+      field("Reason", '<textarea name="reason" required rows="4"></textarea>', true);
+  } else if (criterionId) {
     const criterion = issue.criteria.find(c => c.id === criterionId);
     const choices = issue.evidence.slice().reverse().map(e => ({value:e.id, label:[e.kind, e.reference, e.result, e.actor, "#" + e.id].filter(Boolean).join(" · ")}));
     fields = field("Confirm that the evidence meets this criterion", '<strong>' + esc(criterion.text) + '</strong>', true)
@@ -393,18 +412,18 @@ function openAcceptance(node) {
     fields = field("Criteria (one per line)", '<textarea rows="5" name="criteria">' + esc((issue.criteria || []).map(c => c.text).join("\n")) + '</textarea><small>Edited lines need new verification. Delete a line to remove its criterion.</small>', true)
       + field("Review mode", select("reviewMode", [{value:"self",label:"Self-review allowed"},{value:"independent",label:"Independent review"}], issue.reviewMode) + '<small>Independent reviewers must differ from the assignee and the evidence author.</small>', true);
   }
-  openModal(criterionId ? "Verify criterion" : "Acceptance criteria", "acceptance-form", fields + '<div class="wide" role="alert"></div>', criterionId ? "Confirm verification" : "Save criteria");
-  Object.assign($("#acceptance-form").dataset, {identifier:issue.identifier, revision:issue.revision, criterionId:criterionId || ""});
+  openModal(request ? "Request changes" : criterionId ? "Verify criterion" : "Acceptance criteria", "acceptance-form", fields + '<div class="wide" role="alert"></div>', request ? "Send request" : criterionId ? "Confirm verification" : "Save criteria");
+  Object.assign($("#acceptance-form").dataset, {identifier:issue.identifier, revision:issue.revision, criterionId:criterionId || "", operation:request ? "request-changes" : criterionId ? "verify" : "criteria"});
 }
 async function saveAcceptance(fields, form) {
-  const {identifier, revision, criterionId} = form.dataset;
+  const {identifier, revision, criterionId, operation} = form.dataset;
   const submit = form.querySelector('button[type="submit"]');
   if (submit.disabled) return;
-  const body = criterionId ? {criterionId, evidenceId:Number(fields.evidenceId)}
+  const body = operation === "request-changes" ? {criterionId, reason:fields.reason.trim()} : criterionId ? {criterionId, evidenceId:Number(fields.evidenceId)}
     : {criteria:fields.criteria.split("\n").map(line => line.trim()).filter(Boolean), reviewMode:fields.reviewMode};
   submit.disabled = true;
   try {
-    await api("/api/issues/" + encodeURIComponent(identifier) + (criterionId ? "/verify" : "/criteria"), {method:"POST", body:{...body, ifRevision:Number(revision)}});
+    await api("/api/issues/" + encodeURIComponent(identifier) + "/" + operation, {method:"POST", body:{...body, ifRevision:Number(revision)}});
   } catch (error) {
     submit.disabled = false;
     form.querySelector('[role="alert"]').textContent = error.message;
@@ -808,6 +827,7 @@ const ACTION_HANDLERS = {
   "claim-issue": claimIssue,
   "edit-criteria": openAcceptance,
   "verify-criterion": openAcceptance,
+  "request-changes": openAcceptance,
   "add-evidence": openEvidenceModal,
   "add-relation": () => openSimpleModal("relation"),
   "issue-labels": () => openLabelsModal(),
