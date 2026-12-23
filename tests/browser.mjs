@@ -167,6 +167,50 @@ test("Agent workflows in Chromium", async (t) => {
       await page.getByText(/Reopen the issue/).waitFor();
       assert.equal(read().status, "Done");
     });
+    await t.test("Claim Todo work and preserve a competing claim", async () => {
+      const claim = button("Claim issue");
+      for (const race of [false, true]) {
+        const issue = cli(
+          "issues",
+          "create",
+          "--team-id",
+          "1",
+          "--title",
+          "Claim example",
+          "--status",
+          "Todo",
+          "--actor",
+          "1",
+        ).issue;
+        await page.goto(server.url);
+        await button(new RegExp("^" + issue.identifier + " ")).click();
+        await claim.waitFor();
+        if (race)
+          cli(
+            "issues",
+            "claim",
+            issue.identifier,
+            "--actor",
+            String(a.id),
+            "--if-revision",
+            String(issue.revision),
+          );
+        await claim.click();
+        await claim.waitFor({ state: "detached" });
+        const stored = cli("issues", "show", issue.identifier);
+        assert.equal(stored.assignee_id, race ? a.id : 1);
+        assert.equal(stored.status, "In Progress");
+        assert.equal(
+          await page.locator('select[name="assigneeId"]').inputValue(),
+          String(stored.assignee_id),
+        );
+        if (race)
+          assert.match(
+            await page.locator("#toast").innerText(),
+            /Could not claim/,
+          );
+      }
+    });
     await t.test(
       "Filter failures by agent and keep the selection after navigation",
       async () => {
