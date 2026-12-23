@@ -160,6 +160,47 @@ describe("HTTP input and revision regressions", () => {
     );
   });
 
+  it("requires evidence review on HTTP completion and legacy PUT", async () => {
+    const created = (await (
+      await send("/api/issues", "POST", {
+        teamId: 1,
+        title: "Review",
+        criteria: ["Install"],
+        reviewMode: "independent",
+      })
+    ).json()) as { issue: { identifier: string; criteria: { id: string }[] } };
+    const url = "/api/issues/" + created.issue.identifier;
+    for (const method of ["PATCH", "PUT"]) {
+      const rejected = await send(url, method, {
+        ifRevision: 1,
+        status: "Done",
+      });
+      expect(rejected.status).toBe(409);
+      expect(await rejected.json()).toMatchObject({
+        code: "acceptance_incomplete",
+        unmet: [{ text: "Install" }],
+      });
+    }
+    const added = (await (
+      await send(url + "/evidence", "POST", {
+        reference: "report",
+        kind: "artifact",
+      })
+    ).json()) as { issue: { evidence: { id: number }[] } };
+    const review = {
+      ifRevision: 1,
+      criterionId: created.issue.criteria[0]!.id,
+      evidenceId: added.issue.evidence[0]!.id,
+    };
+    expect((await send(url + "/verify", "POST", review)).status).toBe(400);
+    expect(
+      (await send(url + "/verify", "POST", { ...review, actorId: 2 })).status,
+    ).toBe(200);
+    expect(
+      (await send(url, "PATCH", { ifRevision: 2, status: "Done" })).status,
+    ).toBe(200);
+  });
+
   it("claims through HTTP with the same revision and actor rules", async () => {
     const created = (await (
       await send("/api/issues", "POST", {

@@ -2,7 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import { acceptance, changeAcceptance, setCriteria } from "./acceptance.js";
+import {
+  acceptance,
+  changeAcceptance,
+  checkCompletion,
+  setCriteria,
+} from "./acceptance.js";
 import { actorRecord } from "./actors.js";
 import {
   lastInsertId,
@@ -133,6 +138,7 @@ export function mutateIssue(
         ...data,
         criteria: data.criteria === undefined ? [] : data.criteria,
       });
+    if (data.criteria !== undefined) checkCompletion(database, issueId);
     runAutomations(database, teamId, issueId, "issue.created", actor);
     return { issue: issueRow(database, issueId) as JsonValue, _status: 201 };
   }
@@ -259,6 +265,7 @@ export function mutateIssue(
       claim ? "claimed" : "updated",
       changed,
     );
+    if ("status_id" in changes) checkCompletion(database, issueId);
     runAutomations(database, targetTeam, issueId, "issue.updated", actor);
     const newCategory = String(
       scalar(
@@ -267,8 +274,10 @@ export function mutateIssue(
         issueId,
       ),
     );
-    if (oldCategory !== "Completed" && newCategory === "Completed")
+    if (oldCategory !== "Completed" && newCategory === "Completed") {
       runAutomations(database, targetTeam, issueId, "issue.completed", actor);
+      checkCompletion(database, issueId);
+    }
     const issue = issueRow(database, issueId)!;
     if (
       claim &&

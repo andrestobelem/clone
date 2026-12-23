@@ -58,6 +58,7 @@ Use `--json` to receive a JSON error on stderr. Check the exit code before parsi
 
 - `invalid_input` (2): correct the arguments or payload.
 - `relationship_conflict` (3): read current IDs and active actors, then correct the relationship.
+- `acceptance_incomplete` (3) means that the transaction failed. Read the issue and each entry in `unmet`. Check the actual result and link valid evidence with [issues verify](CLI.md#review-acceptance-criteria). Ask a different actor to review if required. Do not remove criteria to bypass the check.
 - `record_conflict` (3): read the current record and retry with its new revision.
 - `sync_conflict` (3): run `sync status` and review both sides. For intended snapshot edits, validate and preview import before import. For database changes outside synchronization, export them when the snapshot is unchanged.
 - `storage_error` (4): inspect the storage failure and synchronization status before retrying.

@@ -252,3 +252,5 @@ node bin/clone.js --local issues verify CLN-12 --actor 1 --if-revision 3 --crite
 ```
 
 The criteria command replaces the complete list. Review the evidence before verification. See [Acceptance criteria](API.md#acceptance-criteria) for eligibility and history.
+
+Completion with unmet criteria fails with exit code 3 and `acceptance_incomplete`. Inspect `unmet` for the affected criteria and reasons. A Batch reports the error in its cause and rolls back all operations. Verify each outcome and read the latest revision before trying again.

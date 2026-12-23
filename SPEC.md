@@ -37,6 +37,7 @@ Issues have a team, identifier, title, workflow status, and priority. Optional f
 - Acceptance criteria are optional. Each criterion describes one outcome. Editing or removing it retires its verification. Unchanged criteria keep their IDs and checks. The history retains earlier criteria and evidence.
 - Each verification links one criterion to work evidence on the same issue. A test requires a pass. A commit or artifact can have no result. A failure cannot support verification. A newer result for the same kind and reference supersedes the earlier evidence.
 - Self-review is the default. Independent review excludes the assignee and the evidence author. The reviewer, evidence and time are visible in issue details. Reopen a completed issue before editing its criteria.
+- A transition to any Completed workflow category requires a valid verification for each criterion. This applies to creation, issue updates, moves and automation rules. A failed check lists unmet criteria and rolls back the entire mutation or Batch. Issues without criteria keep their existing behavior. New evidence does not reopen an issue.
 - Archive hides an issue from normal lists and search. Restore makes it available again. Comments and history remain stored.
 - Attachments must total no more than 3,000,000 bytes per upload. Empty files are rejected. Downloads use local attachment IDs.
 

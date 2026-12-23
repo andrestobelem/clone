@@ -1,3 +1,4 @@
+import { checkCompletion } from "./acceptance.js";
 import { requireActor } from "./actors.js";
 import { one, rows, run, sql, type Database } from "./database.js";
 import { priorities } from "./schema.js";
@@ -98,6 +99,7 @@ export function applyAutomations(
           now(),
           issueId,
         );
+        checkCompletion(database, issueId);
         changes.push({ field: "status_id", value: Number(status.id) });
       }
     }

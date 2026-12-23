@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { one, rows, run, type Database } from "./database.js";
-import { RelationshipConflictError } from "./errors.js";
+import { CloneError, RelationshipConflictError } from "./errors.js";
 import type { JsonObject, Row } from "./types.js";
 import { event, fail, isObject, parseJson } from "./workspace-helpers.js";
 
@@ -210,4 +210,37 @@ export function changeAcceptance(
     });
   }
   run(database, "UPDATE issues SET updated_at=? WHERE id=?", stamp, issueId);
+}
+
+// Call after the write, inside the same transaction, to check the final assignee.
+export function checkCompletion(database: Database, issueId: number) {
+  const issue = one(
+    database,
+    `SELECT i.assignee_id FROM issues i JOIN issue_statuses s ON s.id=i.status_id
+    WHERE i.id=? AND s.category='Completed'`,
+    issueId,
+  );
+  if (!issue) return;
+  const evidence = rows(
+    database,
+    "SELECT id,actor_id,kind,reference,result FROM work_evidence WHERE issue_id=?",
+    issueId,
+  );
+  const { criteria } = acceptance(
+    database,
+    issueId,
+    issue.assignee_id,
+    evidence,
+  );
+  const unmet = criteria
+    .filter((c) => c.problem)
+    .map(({ id, text, problem }) => ({ id, text, problem }));
+  if (unmet.length)
+    throw new CloneError(
+      "Cannot complete issue. " +
+        unmet.map((c) => c.text + " — " + c.problem).join("; "),
+      "acceptance_incomplete",
+      3,
+      { unmet },
+    );
 }

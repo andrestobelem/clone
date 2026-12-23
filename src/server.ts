@@ -113,7 +113,11 @@ async function handle(
   } catch (error) {
     const status =
       error instanceof CloneError
-        ? ["sync_conflict", "record_conflict"].includes(error.code)
+        ? [
+            "sync_conflict",
+            "record_conflict",
+            "acceptance_incomplete",
+          ].includes(error.code)
           ? 409
           : error.code === "pending_export"
             ? 503
