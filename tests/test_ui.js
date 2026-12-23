@@ -248,3 +248,15 @@ test('Board accepts drops only when grouped by status and sends the read revisio
   assert.equal(calls.length,1);
   assert.ok(m.run('issueCard(data.issues[0])').includes('draggable="false"'));
 });
+
+test('Issue summaries show the workflow status and assignee from the detail response', () => {
+  const m = model();
+  const child = m.run('issueSummaryRow({id:3,identifier:"PRO-3",title:"<Test>",status:"QA & review",assignee:null})');
+  assert.match(child, /&lt;Test&gt;.*QA &amp; review.*Unassigned/);
+  const archived = m.run('relationRow({related_id:4,related_archived:1,relation_type:"blocked by",related_identifier:"DEV-4",related_title:"Build",related_status:"Released",related_assignee:"A & B (Agent)"})');
+  assert.match(archived, /blocked by · DEV-4 · Build.*Archived · Released.*A &amp; B \(Agent\)/);
+  assert.doesNotMatch(archived, /button/);
+  const url = m.run('relationRow({related_id:null,relation_type:"reference",url:"https://example.org/?a&b"})');
+  assert.match(url, /example.org.*a&amp;b/);
+  assert.doesNotMatch(url, /Unassigned|button/);
+});
