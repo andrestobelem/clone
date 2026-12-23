@@ -29,6 +29,7 @@ function api(path, options = {}) {
   });
 }
 function normalizeData() {
+  data.blockers = activeBlockers(data.issues);
   if (!data.teams.some(t => t.id === activeTeamId)) activeTeamId = data.teams[0]?.id || null;
   data.settings.preferences = Object.assign({defaultHome:"Issues",displayNames:"Full name",firstDayOfWeek:"Monday",commentSubmit:"Enter",theme:"Light",fontSize:"Default",spelling:true,autoAssignToSelf:false,sidebar:{Inbox:true,"My issues":true,Projects:true,Views:true}}, data.settings.preferences || {});
   data.settings.integrations = Array.isArray(data.settings.integrations) ? data.settings.integrations : [];
@@ -234,6 +235,28 @@ function renderIssues() {
     return '<section class="issue-group"><button class="group-head" data-action="toggle-group"><span class="group-chevron">⌄</span><i class="status-dot ' + statusClass(g.name) + '"></i><span>' + esc(g.name) + '</span><span class="group-count">' + g.issues.length + '</span></button><div class="group-rows">' + rows + '</div></section>';
   }).join("") + '</div>';
 }
+function activeBlockers(issues) {
+  const active = new Map(issues.filter(i => !i.archived && !isClosed(i)).map(i => [i.id, i]));
+  const blockers = new Map();
+  for (const issue of active.values()) {
+    for (const relation of issue.relations) {
+      const related = active.get(relation.related_id);
+      if (!related || issue === related) continue;
+      const type = relation.relation_type;
+      if (type !== "blocks" && type !== "blocked by") continue;
+      const [source, target] = type === "blocks" ? [issue, related] : [related, issue];
+      if (!blockers.has(target.id)) blockers.set(target.id, new Set());
+      blockers.get(target.id).add(source.identifier);
+    }
+  }
+  return blockers;
+}
+function blockedBadge(issue, detail = false) {
+  const blockers = data.blockers?.get(issue.id);
+  if (!blockers) return "";
+  const reason = "Blocked by " + esc([...blockers].join(", "));
+  return '<span class="blocked-badge" title="' + reason + '">' + (detail ? reason : "Blocked") + '</span>';
+}
 function issueRow(i) {
   const props=Object.assign({Status:true,Priority:true,Assignee:true,Project:false,Label:false,"Due date":false,Updated:true},display.properties||{}),cells=[];
   if(props.Status)cells.push('<span class="issue-status"><i class="status-dot '+statusClass(i.status)+'"></i>'+esc(i.status)+'</span>');
@@ -244,7 +267,7 @@ function issueRow(i) {
   if(props["Due date"])cells.push('<span class="updated-cell">'+esc(i.due_date||"No due date")+'</span>');
   if(props.Updated)cells.push('<span class="updated-cell">'+esc(new Date(i.updated_at).toLocaleDateString())+'</span>');
   const cols=['70px','minmax(140px,1fr)',...cells.map(()=> 'minmax(72px,auto)')].join(" ");
-  return '<div class="issue-row" style="--issue-columns:'+cols+'" data-issue="'+esc(i.identifier)+'" tabindex="0" role="button"><span class="issue-id">'+esc(i.identifier)+'</span><span class="issue-title">'+esc(i.title)+'</span>'+cells.join("")+'</div>';
+  return '<div class="issue-row" style="--issue-columns:'+cols+'" data-issue="'+esc(i.identifier)+'" tabindex="0" role="button"><span class="issue-id">'+esc(i.identifier)+'</span><span class="issue-title">'+blockedBadge(i)+esc(i.title)+'</span>'+cells.join("")+'</div>';
 }
 function boardGroupContents(issues) {
   const secondary = display.groupBy2 && display.groupBy2 !== "None" && display.groupBy2 !== display.groupBy;
@@ -261,7 +284,7 @@ function issueCard(i) {
   if (props["Due date"]) cells.push('<span class="card-due-date">Due · ' + esc(i.due_date || "No date") + '</span>');
   if (props.Updated) cells.push('<span class="card-updated">Updated · ' + esc(new Date(i.updated_at).toLocaleDateString()) + '</span>');
   if (props.Assignee) cells.push('<span class="card-assignee">' + avatar(i.assignee,i.assignee_color) + esc(i.assignee || "Unassigned") + '</span>');
-  return '<button class="board-card" data-issue="' + esc(i.identifier) + '" draggable="' + (display.groupBy === "Status") + '"><span class="issue-id">' + esc(i.identifier) + '</span><strong>' + esc(i.title) + '</strong>' + (cells.length ? '<span class="card-foot">' + cells.join("") + '</span>' : '') + '</button>';
+  return '<button class="board-card" data-issue="' + esc(i.identifier) + '" draggable="' + (display.groupBy === "Status") + '"><span class="issue-id">' + esc(i.identifier) + '</span>' + blockedBadge(i) + '<strong>' + esc(i.title) + '</strong>' + (cells.length ? '<span class="card-foot">' + cells.join("") + '</span>' : '') + '</button>';
 }
 function projectCard(p) {
   const due=projectDue(p);
@@ -307,7 +330,7 @@ function renderProjects() {
 function renderIssueDetail() {
   const i = data.issues.find(x => x.identifier === selectedIssue);
   if (!i) { selectedIssue = null; return renderPage(); }
-  content.innerHTML = '<div class="detail-page"><div class="detail-top"><button class="quiet-button" data-action="back">← Issues</button><span class="issue-id">' + esc(i.identifier) + '</span><div class="spacer"></div><button class="quiet-button" data-action="archive-issue">Archive</button><button class="quiet-button" aria-label="Issue actions" data-action="issue-menu">···</button></div><input class="detail-title" aria-label="Issue title" data-issue-field="title" value="' + esc(i.title) + '"/><textarea class="detail-description" aria-label="Issue description" data-issue-field="description" placeholder="Add a description...">' + esc(i.description) + '</textarea><div id="issue-properties"' + (issuePropertiesVisible ? '' : ' class="hidden"') + '><div class="property-grid">' + propertySelect("Status", "status", statuses(i.team_id).map(s=>s.name),i.status) + propertySelect("Priority","priority",PRIORITIES,priorityName(i.priority)) + propertySelect("Assignee","assigneeId",[{value:"",label:"Unassigned"},...actorOptions(i.assignee_id)],i.assignee_id) + '<div class="property-control"><span>Team</span><strong>'+esc(i.team_name)+'</strong></div>' + propertySelect("Project","projectId",[{value:"",label:"No project"},...projectOptionsForTeam(i.team_id)],i.project_id) + propertySelect("Cycle","cycleId",[{value:"",label:"No cycle"},...data.cycles.filter(c=>c.team_id===i.team_id).map(c=>({value:c.id,label:c.name}))],i.cycle_id) + propertySelect("Estimate","estimate",["","1","2","3","5","8","13"],i.estimate||"") + propertyInput("Due date","dueDate",i.due_date||"","date") + '</div><section class="detail-section"><h3>Labels</h3><div class="chips">' + i.labels.map(l=>'<span class="label-chip" style="--label-color:' + esc(l.color) + '">' + esc(l.name) + '</span>').join("") + '<button class="tiny-button" data-action="issue-labels">＋ Add label</button></div></section></div>' + '<section class="detail-section"><div class="section-heading"><h3>Attachments</h3><button class="tiny-button" data-action="add-attachments">＋ Attach</button><input id="issue-file-picker" class="hidden" type="file" multiple></div>' + i.attachments.map(a=>'<a class="attachment-row" href="/api/attachments/'+a.id+'" download>'+esc(a.name)+' <small>'+Math.ceil(a.size/1024)+' KB</small></a>').join("") + '</section>' + detailRelated("Relations",i.relations.map(relationRow).join(""),"add-relation") + detailRelated("Sub-issues",i.subissues.map(child => issueSummaryRow(child)).join(""),"add-subissue", subIssueProgress(i.subissues)) + '<section class="detail-section"><h3>Activity</h3><form id="comment-form"><textarea name="body" aria-label="Comment" placeholder="Leave a comment…" required></textarea><button class="primary-button">Comment</button></form>' + i.comments.map(c=>'<div class="activity-item">' + avatar(c.author,c.avatar_color) + '<div><b>' + esc(c.author) + '</b><p>' + esc(c.body) + '</p><small>' + esc(new Date(c.created_at).toLocaleString()) + '</small></div></div>').join("") + i.activity.map(a=>'<div class="activity-item"><span class="activity-dot"></span><div><b>' + esc(a.actor||"Workspace") + '</b><p>' + esc(a.action.replaceAll("_"," ")) + '</p><small>' + esc(new Date(a.created_at).toLocaleString()) + '</small></div></div>').join("") + '</section><footer class="detail-actions"><button class="tiny-button" data-action="add-relation">Link issue</button><button class="tiny-button" data-action="add-subissue">Add sub-issue</button><button class="tiny-button" data-action="subscribe">' + (i.subscribers.some(m=>m.id===data.currentActorId)?"Unsubscribe":"Subscribe") + '</button></footer></div>';
+  content.innerHTML = '<div class="detail-page"><div class="detail-top"><button class="quiet-button" data-action="back">← Issues</button><span class="issue-id">' + esc(i.identifier) + '</span><div class="spacer"></div><button class="quiet-button" data-action="archive-issue">Archive</button><button class="quiet-button" aria-label="Issue actions" data-action="issue-menu">···</button></div>' + blockedBadge(i, true) + '<input class="detail-title" aria-label="Issue title" data-issue-field="title" value="' + esc(i.title) + '"/><textarea class="detail-description" aria-label="Issue description" data-issue-field="description" placeholder="Add a description...">' + esc(i.description) + '</textarea><div id="issue-properties"' + (issuePropertiesVisible ? '' : ' class="hidden"') + '><div class="property-grid">' + propertySelect("Status", "status", statuses(i.team_id).map(s=>s.name),i.status) + propertySelect("Priority","priority",PRIORITIES,priorityName(i.priority)) + propertySelect("Assignee","assigneeId",[{value:"",label:"Unassigned"},...actorOptions(i.assignee_id)],i.assignee_id) + '<div class="property-control"><span>Team</span><strong>'+esc(i.team_name)+'</strong></div>' + propertySelect("Project","projectId",[{value:"",label:"No project"},...projectOptionsForTeam(i.team_id)],i.project_id) + propertySelect("Cycle","cycleId",[{value:"",label:"No cycle"},...data.cycles.filter(c=>c.team_id===i.team_id).map(c=>({value:c.id,label:c.name}))],i.cycle_id) + propertySelect("Estimate","estimate",["","1","2","3","5","8","13"],i.estimate||"") + propertyInput("Due date","dueDate",i.due_date||"","date") + '</div><section class="detail-section"><h3>Labels</h3><div class="chips">' + i.labels.map(l=>'<span class="label-chip" style="--label-color:' + esc(l.color) + '">' + esc(l.name) + '</span>').join("") + '<button class="tiny-button" data-action="issue-labels">＋ Add label</button></div></section></div>' + '<section class="detail-section"><div class="section-heading"><h3>Attachments</h3><button class="tiny-button" data-action="add-attachments">＋ Attach</button><input id="issue-file-picker" class="hidden" type="file" multiple></div>' + i.attachments.map(a=>'<a class="attachment-row" href="/api/attachments/'+a.id+'" download>'+esc(a.name)+' <small>'+Math.ceil(a.size/1024)+' KB</small></a>').join("") + '</section>' + detailRelated("Relations",i.relations.map(relationRow).join(""),"add-relation") + detailRelated("Sub-issues",i.subissues.map(child => issueSummaryRow(child)).join(""),"add-subissue", subIssueProgress(i.subissues)) + '<section class="detail-section"><h3>Activity</h3><form id="comment-form"><textarea name="body" aria-label="Comment" placeholder="Leave a comment…" required></textarea><button class="primary-button">Comment</button></form>' + i.comments.map(c=>'<div class="activity-item">' + avatar(c.author,c.avatar_color) + '<div><b>' + esc(c.author) + '</b><p>' + esc(c.body) + '</p><small>' + esc(new Date(c.created_at).toLocaleString()) + '</small></div></div>').join("") + i.activity.map(a=>'<div class="activity-item"><span class="activity-dot"></span><div><b>' + esc(a.actor||"Workspace") + '</b><p>' + esc(a.action.replaceAll("_"," ")) + '</p><small>' + esc(new Date(a.created_at).toLocaleString()) + '</small></div></div>').join("") + '</section><footer class="detail-actions"><button class="tiny-button" data-action="add-relation">Link issue</button><button class="tiny-button" data-action="add-subissue">Add sub-issue</button><button class="tiny-button" data-action="subscribe">' + (i.subscribers.some(m=>m.id===data.currentActorId)?"Unsubscribe":"Subscribe") + '</button></footer></div>';
 }
 function propertySelect(label,key,list,value) { return '<label class="property-control"><span>' + esc(label) + '</span>' + select(key,list,value) + '</label>'; }
 function propertyInput(label,key,value,type) { return '<label class="property-control"><span>' + esc(label) + '</span><input data-issue-field="' + key + '" type="' + type + '" value="' + esc(value) + '"></label>'; }

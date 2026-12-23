@@ -48,6 +48,9 @@ An issue that belongs to a parent issue. Parent and sub-issue relationships form
 **Sub-issue progress**:
 The share of a parent issue’s direct, non-archived sub-issues in the Completed workflow category.
 
+**Blocked issue**:
+An active issue that depends on at least one other active issue through a direct blocking relation.
+
 **Subscriber**:
 An actor that follows an issue.
 

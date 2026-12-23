@@ -132,3 +132,17 @@ body{min-width:360px}
   .issue-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .issue-summary > :first-child { grid-column: 1 / -1; }
 }
+
+.blocked-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  margin-right: 6px;
+  border-radius: 5px;
+  background: #fce7e4;
+  color: #942f23;
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dark-theme .blocked-badge { background: #522c2a; color: #ffc4bb; }
+.board-card .blocked-badge { margin-left: 6px; }

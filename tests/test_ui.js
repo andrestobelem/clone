@@ -278,3 +278,22 @@ test('Sub-issue progress counts only completed children and hides empty progress
   assert.equal(m.run(`subIssueProgress(${JSON.stringify(children)})`), '1 of 4 completed');
   assert.equal(m.run('subIssueProgress([{status_category:"Started"}])'), '0 of 1 completed');
 });
+
+test('Blocking relations work in both directions across teams and count each blocker once', () => {
+  const m = model();
+  const items = [1,2,3,4,5,6].map(id => issue(id,'Open','Started'));
+  items[0].team_id = 2;
+  items[0].relations = [{relation_type:'blocks',related_id:2}];
+  items[1].relations = [1,3,4,5,null].map(related_id => ({relation_type:'blocked by',related_id}));
+  items[1].relations.push({relation_type:'relates to',related_id:6});
+  items[2].archived = 1;
+  items[3].status_category = 'Duplicate';
+  items[4].status_category = 'Canceled';
+  m.run(`data.issues=${JSON.stringify(items)}; normalizeData();`);
+  assert.equal(m.run('blockedBadge(data.issues[0])'), '');
+  for (const render of ['issueRow','issueCard']) {
+    assert.match(m.run(render+'(data.issues[1])'), /title="Blocked by PRO-1">Blocked</);
+  }
+  assert.match(m.run('blockedBadge(data.issues[1],true)'), />Blocked by PRO-1</);
+  assert.equal(m.run('data.issues[0].status_category="Completed"; normalizeData(); blockedBadge(data.issues[1])'), '');
+});
