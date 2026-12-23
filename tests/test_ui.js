@@ -270,3 +270,11 @@ test('Active relations open the related issue across teams by issue ID', () => {
   m.run(`selectIssue("${target}")`);
   assert.equal(m.run('selectedIssue'), 'DEV-42');
 });
+
+test('Sub-issue progress counts only completed children and hides empty progress', () => {
+  const m = model();
+  assert.equal(m.run('subIssueProgress([])'), '');
+  const children = ['Completed','Canceled','Duplicate','Started'].map((category, n) => issue(n, 'Custom', category));
+  assert.equal(m.run(`subIssueProgress(${JSON.stringify(children)})`), '1 of 4 completed');
+  assert.equal(m.run('subIssueProgress([{status_category:"Started"}])'), '0 of 1 completed');
+});

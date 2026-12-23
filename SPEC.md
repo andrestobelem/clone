@@ -27,6 +27,7 @@ Issues have a team, identifier, title, workflow status, and priority. Optional f
 - Labels, subscribers, comments, relations, attachments, and sub-issues appear in issue details. Changes to labels and subscribers record activity and run update automations.
 - Sub-issue summaries include current workflow status, category, color, Record revision and assignee. Issue relation summaries include the same fields with a `related_` prefix and the related issue archive flag. External URL relations have null issue fields. Sub-issues use issue number and ID order; relations use relation ID order. Archived sub-issues stay hidden; linked archived issues remain visible.
 - The browser shows the workflow status and assignee for each sub-issue and related issue. It marks archived issues and shows “Unassigned” when an issue has no assignee. Select an active related issue or sub-issue to open its details. External URLs appear as text.
+- The Sub-issues heading shows the number of direct sub-issues in the Completed workflow category and the total number of direct sub-issues. Both counts exclude archived issues. The heading omits progress when no sub-issues are visible.
 - Issue details include append-only Work evidence for commits, tests, and artifacts.
 - Archive hides an issue from normal lists and search. Restore makes it available again. Comments and history remain stored.
 - Attachments must total no more than 3,000,000 bytes per upload. Empty files are rejected. Downloads use local attachment IDs.

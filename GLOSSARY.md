@@ -45,6 +45,9 @@ A stable reference that identifies one issue in the workspace. An issue keeps th
 **Sub-issue**:
 An issue that belongs to a parent issue. Parent and sub-issue relationships form a hierarchy.
 
+**Sub-issue progress**:
+The share of a parent issue’s direct, non-archived sub-issues in the Completed workflow category.
+
 **Subscriber**:
 An actor that follows an issue.
 
