@@ -169,3 +169,10 @@ body{min-width:360px}
 .activity-target:hover { text-decoration: underline; }
 .agent-activity code { display: block; margin-top: 6px; }
 .agent-activity li { padding: 14px 0; }
+
+.criteria-list { padding: 0; margin: 8px 0; overflow-wrap: anywhere; }
+.criteria-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.criteria-list small { display: block; margin-top: 4px; }
+.criteria-list button { flex-shrink: 0; }
+#acceptance-form .wide, #unmet-form .wide { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+#acceptance-form select { max-width: 100%; }

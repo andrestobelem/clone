@@ -125,6 +125,48 @@ test("Agent workflows in Chromium", async (t) => {
         await page.getByRole("heading", { name: "Blocks (1)" }).waitFor();
       },
     );
+    await t.test("Require a verified criterion before completion", async () => {
+      await open();
+      const read = () => cli("issues", "show", "PRO-93");
+      const status = page.locator('select[name="status"]');
+      const before = await status.inputValue();
+      await button("Add criteria").click();
+      await page.locator('[name="criteria"]').fill("Build passes <main>");
+      await page
+        .locator('select[name="reviewMode"]')
+        .selectOption("independent");
+      await button("Save criteria").click();
+      await page.getByText(/0 of 1 verified/).waitFor();
+      await status.selectOption("Done");
+      await page
+        .getByRole("alert")
+        .getByText(/Build passes <main>/)
+        .waitFor();
+      await button("Back to work").click();
+      assert.equal(await status.inputValue(), before);
+      assert.equal(read().status, before);
+      await button(/^Verify$/).click();
+      const evidence = page.locator('select[name="evidenceId"]');
+      const choose = (result) =>
+        evidence.selectOption(
+          String(read().evidence.find((e) => e.result === result).id),
+        );
+      await choose("fail");
+      await button("Confirm verification").click();
+      await page.getByText("Provide successful evidence").waitFor();
+      await choose("pass");
+      await button("Confirm verification").click();
+      await page.getByText(/1 of 1 verified/).waitFor();
+      const reviewed = read();
+      assert.equal(reviewed.reviewMode, "independent");
+      assert.equal(
+        reviewed.criteria[0].verification.evidenceId,
+        reviewed.evidence.find((e) => e.result === "pass").id,
+      );
+      await status.selectOption("Done");
+      await page.getByText(/Reopen the issue/).waitFor();
+      assert.equal(read().status, "Done");
+    });
     await t.test(
       "Filter failures by agent and keep the selection after navigation",
       async () => {

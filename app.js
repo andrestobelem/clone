@@ -25,7 +25,7 @@ function api(path, options = {}) {
   if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
   return fetch(path, opts).then(async response => {
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || "Something went wrong");
+    if (!response.ok) throw Object.assign(new Error(body.error || "Something went wrong"), {code:body.code, unmet:body.unmet});
     return body;
   });
 }
@@ -37,7 +37,15 @@ function normalizeData() {
 }
 async function refresh() { data = await api("/api/bootstrap"); normalizeData(); updateShell(); renderPage(); }
 function toast(message) { const node = $("#toast"); node.textContent = message; node.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => node.classList.remove("show"), 2600); }
-function report(error) { console.error(error); toast(error.message || "Could not save changes"); }
+function report(error) {
+  if (error.code === "acceptance_incomplete") {
+    const rows = error.unmet.map(c => '<li>' + esc(c.text) + ' — ' + esc(c.problem) + '</li>').join("");
+    openModal("Cannot complete issue", "unmet-form", '<ul class="criteria-list wide" role="alert">' + rows + '</ul>', "Back to work");
+    $("#unmet-form .modal-cancel").hidden = true;
+    $("#unmet-form button[type=submit]").focus();
+    return;
+  }
+  console.error(error); toast(error.message || "Could not save changes"); }
 async function save(method, path, body) { const result = await api(path, {method, body}); await refresh(); return result; }
 function saveView(id, body, refreshAfter = false) {
   const changes = JSON.parse(JSON.stringify(body));
@@ -355,10 +363,60 @@ function workEvidence(entries = []) {
     : '<small class="muted">No evidence recorded yet.</small>';
   return '<section class="detail-section"><div class="section-heading"><h3>Work evidence</h3><button class="tiny-button" data-action="add-evidence">Add evidence</button></div>' + rows + '</section>';
 }
+function acceptanceSection(issue) {
+  const criteria = issue.criteria || [];
+  const completed = issue.status_category === "Completed";
+  const count = criteria.filter(c => !c.problem).length;
+  const edit = completed ? "" : '<button class="tiny-button" data-action="edit-criteria">' + (criteria.length ? "Edit" : "Add") + ' criteria</button>';
+  const mode = issue.reviewMode === "independent" ? "Independent review required" : "Self-review allowed";
+  const rows = criteria.map(c => {
+    const check = c.verification;
+    const entry = issue.evidence.find(e => e.id === check?.evidenceId);
+    const detail = c.problem || ("Verified by " + check.reviewer + " · " + new Date(check.verifiedAt).toLocaleString() + " · " + entry.kind + " · " + entry.reference);
+    const verify = !completed && issue.evidence.length ? '<button class="tiny-button" data-action="verify-criterion" data-criterion-id="' + esc(c.id) + '">' + (c.problem ? "Verify" : "Review again") + '</button>' : "";
+    return '<li><div><strong>' + esc(c.text) + '</strong><small class="muted">' + esc(detail) + '</small></div>' + verify + '</li>';
+  }).join("");
+  const hint = completed ? "Reopen the issue to edit criteria or verify evidence." : criteria.length && !issue.evidence.length ? "Add work evidence below before you verify a criterion." : "";
+  return '<section class="detail-section"><div class="section-heading"><h3>Acceptance criteria</h3>' + edit + '</div><small class="muted">' + (criteria.length ? count + " of " + criteria.length + " verified · " + mode : "No criteria required.") + '</small><ol class="criteria-list">' + rows + '</ol><small class="muted">' + hint + '</small></section>';
+}
+function openAcceptance(node) {
+  const issue = data.issues.find(i => i.identifier === selectedIssue);
+  const criterionId = node.dataset.criterionId;
+  let fields;
+  if (criterionId) {
+    const criterion = issue.criteria.find(c => c.id === criterionId);
+    const choices = issue.evidence.slice().reverse().map(e => ({value:e.id, label:[e.kind, e.reference, e.result, e.actor, "#" + e.id].filter(Boolean).join(" · ")}));
+    fields = field("Confirm that the evidence meets this criterion", '<strong>' + esc(criterion.text) + '</strong>', true)
+      + field("Evidence", select("evidenceId", choices, "", "Select evidence", "required"), true);
+  } else {
+    fields = field("Criteria (one per line)", '<textarea rows="5" name="criteria">' + esc((issue.criteria || []).map(c => c.text).join("\n")) + '</textarea><small>Edited lines need new verification. Delete a line to remove its criterion.</small>', true)
+      + field("Review mode", select("reviewMode", [{value:"self",label:"Self-review allowed"},{value:"independent",label:"Independent review"}], issue.reviewMode) + '<small>Independent reviewers must differ from the assignee and the evidence author.</small>', true);
+  }
+  openModal(criterionId ? "Verify criterion" : "Acceptance criteria", "acceptance-form", fields + '<div class="wide" role="alert"></div>', criterionId ? "Confirm verification" : "Save criteria");
+  Object.assign($("#acceptance-form").dataset, {identifier:issue.identifier, revision:issue.revision, criterionId:criterionId || ""});
+}
+async function saveAcceptance(fields, form) {
+  const {identifier, revision, criterionId} = form.dataset;
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  const body = criterionId ? {criterionId, evidenceId:Number(fields.evidenceId)}
+    : {criteria:fields.criteria.split("\n").map(line => line.trim()).filter(Boolean), reviewMode:fields.reviewMode};
+  submit.disabled = true;
+  try {
+    await api("/api/issues/" + encodeURIComponent(identifier) + (criterionId ? "/verify" : "/criteria"), {method:"POST", body:{...body, ifRevision:Number(revision)}});
+  } catch (error) {
+    submit.disabled = false;
+    form.querySelector('[role="alert"]').textContent = error.message;
+    return;
+  }
+  if (form.isConnected) closeModal();
+  await refresh();
+  if (selectedIssue === identifier) $('[data-action="edit-criteria"]')?.focus();
+}
 function renderIssueDetail() {
   const i = data.issues.find(x => x.identifier === selectedIssue);
   if (!i) { selectedIssue = null; return renderPage(); }
-  content.innerHTML = '<div class="detail-page"><div class="detail-top"><button class="quiet-button" data-action="back">← ' + (currentPage === "Agent activity" ? "Agent activity" : "Issues") + '</button><span class="issue-id">' + esc(i.identifier) + '</span><div class="spacer"></div><button class="quiet-button" data-action="archive-issue">Archive</button><button class="quiet-button" aria-label="Issue actions" data-action="issue-menu">···</button></div>' + blockedBadge(i, true) + '<input class="detail-title" aria-label="Issue title" data-issue-field="title" value="' + esc(i.title) + '"/><textarea class="detail-description" aria-label="Issue description" data-issue-field="description" placeholder="Add a description...">' + esc(i.description) + '</textarea><div id="issue-properties"' + (issuePropertiesVisible ? '' : ' class="hidden"') + '><div class="property-grid">' + propertySelect("Status", "status", statuses(i.team_id).map(s=>s.name),i.status) + propertySelect("Priority","priority",PRIORITIES,priorityName(i.priority)) + propertySelect("Assignee","assigneeId",[{value:"",label:"Unassigned"},...actorOptions(i.assignee_id)],i.assignee_id) + '<div class="property-control"><span>Team</span><strong>'+esc(i.team_name)+'</strong></div>' + propertySelect("Project","projectId",[{value:"",label:"No project"},...projectOptionsForTeam(i.team_id)],i.project_id) + propertySelect("Cycle","cycleId",[{value:"",label:"No cycle"},...data.cycles.filter(c=>c.team_id===i.team_id).map(c=>({value:c.id,label:c.name}))],i.cycle_id) + propertySelect("Estimate","estimate",["","1","2","3","5","8","13"],i.estimate||"") + propertyInput("Due date","dueDate",i.due_date||"","date") + '</div><section class="detail-section"><h3>Labels</h3><div class="chips">' + i.labels.map(l=>'<span class="label-chip" style="--label-color:' + esc(l.color) + '">' + esc(l.name) + '</span>').join("") + '<button class="tiny-button" data-action="issue-labels">＋ Add label</button></div></section></div>' + '<section class="detail-section"><div class="section-heading"><h3>Attachments</h3><button class="tiny-button" data-action="add-attachments">＋ Attach</button><input id="issue-file-picker" class="hidden" type="file" multiple></div>' + i.attachments.map(a=>'<a class="attachment-row" href="/api/attachments/'+a.id+'" download>'+esc(a.name)+' <small>'+Math.ceil(a.size/1024)+' KB</small></a>').join("") + '</section>' + detailRelated("Relations",issueRelations(i.relations),"add-relation") + detailRelated("Sub-issues",i.subissues.map(child => issueSummaryRow(child)).join(""),"add-subissue", subIssueProgress(i.subissues)) + workEvidence(i.evidence) + '<section class="detail-section"><h3>Activity</h3><form id="comment-form"><textarea name="body" aria-label="Comment" placeholder="Leave a comment…" required></textarea><button class="primary-button">Comment</button></form>' + i.comments.map(c=>'<div class="activity-item">' + avatar(c.author,c.avatar_color) + '<div><b>' + esc(c.author) + '</b><p>' + esc(c.body) + '</p><small>' + esc(new Date(c.created_at).toLocaleString()) + '</small></div></div>').join("") + i.activity.map(a=>'<div class="activity-item"><span class="activity-dot"></span><div><b>' + esc(a.actor||"Workspace") + '</b><p>' + esc(a.action.replaceAll("_"," ")) + '</p><small>' + esc(new Date(a.created_at).toLocaleString()) + '</small></div></div>').join("") + '</section><footer class="detail-actions"><button class="tiny-button" data-action="add-relation">Link issue</button><button class="tiny-button" data-action="add-subissue">Add sub-issue</button><button class="tiny-button" data-action="subscribe">' + (i.subscribers.some(m=>m.id===data.currentActorId)?"Unsubscribe":"Subscribe") + '</button></footer></div>';
+  content.innerHTML = '<div class="detail-page"><div class="detail-top"><button class="quiet-button" data-action="back">← ' + (currentPage === "Agent activity" ? "Agent activity" : "Issues") + '</button><span class="issue-id">' + esc(i.identifier) + '</span><div class="spacer"></div><button class="quiet-button" data-action="archive-issue">Archive</button><button class="quiet-button" aria-label="Issue actions" data-action="issue-menu">···</button></div>' + blockedBadge(i, true) + '<input class="detail-title" aria-label="Issue title" data-issue-field="title" value="' + esc(i.title) + '"/><textarea class="detail-description" aria-label="Issue description" data-issue-field="description" placeholder="Add a description...">' + esc(i.description) + '</textarea><div id="issue-properties"' + (issuePropertiesVisible ? '' : ' class="hidden"') + '><div class="property-grid">' + propertySelect("Status", "status", statuses(i.team_id).map(s=>s.name),i.status) + propertySelect("Priority","priority",PRIORITIES,priorityName(i.priority)) + propertySelect("Assignee","assigneeId",[{value:"",label:"Unassigned"},...actorOptions(i.assignee_id)],i.assignee_id) + '<div class="property-control"><span>Team</span><strong>'+esc(i.team_name)+'</strong></div>' + propertySelect("Project","projectId",[{value:"",label:"No project"},...projectOptionsForTeam(i.team_id)],i.project_id) + propertySelect("Cycle","cycleId",[{value:"",label:"No cycle"},...data.cycles.filter(c=>c.team_id===i.team_id).map(c=>({value:c.id,label:c.name}))],i.cycle_id) + propertySelect("Estimate","estimate",["","1","2","3","5","8","13"],i.estimate||"") + propertyInput("Due date","dueDate",i.due_date||"","date") + '</div><section class="detail-section"><h3>Labels</h3><div class="chips">' + i.labels.map(l=>'<span class="label-chip" style="--label-color:' + esc(l.color) + '">' + esc(l.name) + '</span>').join("") + '<button class="tiny-button" data-action="issue-labels">＋ Add label</button></div></section></div>' + '<section class="detail-section"><div class="section-heading"><h3>Attachments</h3><button class="tiny-button" data-action="add-attachments">＋ Attach</button><input id="issue-file-picker" class="hidden" type="file" multiple></div>' + i.attachments.map(a=>'<a class="attachment-row" href="/api/attachments/'+a.id+'" download>'+esc(a.name)+' <small>'+Math.ceil(a.size/1024)+' KB</small></a>').join("") + '</section>' + detailRelated("Relations",issueRelations(i.relations),"add-relation") + detailRelated("Sub-issues",i.subissues.map(child => issueSummaryRow(child)).join(""),"add-subissue", subIssueProgress(i.subissues)) + acceptanceSection(i) + workEvidence(i.evidence) + '<section class="detail-section"><h3>Activity</h3><form id="comment-form"><textarea name="body" aria-label="Comment" placeholder="Leave a comment…" required></textarea><button class="primary-button">Comment</button></form>' + i.comments.map(c=>'<div class="activity-item">' + avatar(c.author,c.avatar_color) + '<div><b>' + esc(c.author) + '</b><p>' + esc(c.body) + '</p><small>' + esc(new Date(c.created_at).toLocaleString()) + '</small></div></div>').join("") + i.activity.map(a=>'<div class="activity-item"><span class="activity-dot"></span><div><b>' + esc(a.actor||"Workspace") + '</b><p>' + esc(a.action.replaceAll("_"," ")) + '</p><small>' + esc(new Date(a.created_at).toLocaleString()) + '</small></div></div>').join("") + '</section><footer class="detail-actions"><button class="tiny-button" data-action="add-relation">Link issue</button><button class="tiny-button" data-action="add-subissue">Add sub-issue</button><button class="tiny-button" data-action="subscribe">' + (i.subscribers.some(m=>m.id===data.currentActorId)?"Unsubscribe":"Subscribe") + '</button></footer></div>';
 }
 function propertySelect(label,key,list,value) { return '<label class="property-control"><span>' + esc(label) + '</span>' + select(key,list,value) + '</label>'; }
 function propertyInput(label,key,value,type) { return '<label class="property-control"><span>' + esc(label) + '</span><input data-issue-field="' + key + '" type="' + type + '" value="' + esc(value) + '"></label>'; }
@@ -702,6 +760,8 @@ const ACTION_HANDLERS = {
   "add-dependency": () => openSimpleModal("dependency"),
   "refresh-activity": () => refresh(),
   "more-activity": () => { activityLimit += 50; renderAgentActivity(); },
+  "edit-criteria": openAcceptance,
+  "verify-criterion": openAcceptance,
   "add-evidence": openEvidenceModal,
   "add-relation": () => openSimpleModal("relation"),
   "issue-labels": () => openLabelsModal(),
@@ -746,6 +806,8 @@ async function action(action, node) {
   if(action==="issue-menu") { popover(node,["Set due date","Make recurring","Add link","Add sub-issue","Archive issue"],async pick=>{if(pick==="Add sub-issue")openIssueModal({parentId:data.issues.find(i=>i.identifier===selectedIssue)?.id,teamId:data.issues.find(i=>i.identifier===selectedIssue)?.team_id});else if(pick==="Add link")openSimpleModal("relation");else if(pick==="Make recurring"){const body=field("Issue title",input("title","","Recurring issue title","text","required"),true)+field("Description",'<textarea name="description"></textarea>',true)+field("Cadence",select("cadence",["Daily","Weekly","Every 2 weeks","Monthly"],"Weekly"))+field("Next run",input("nextRun","","","date","required"));openModal("Recurring issue","recurring-form",body,"Save recurring issue");}else if(pick==="Archive issue"){if(confirm("Archive this issue?")){const issue=data.issues.find(i=>i.identifier===selectedIssue);await api("/api/issues/"+selectedIssue,{method:"DELETE",body:withRevision(issue)});selectedIssue=null;await refresh();}}else toast("Set the due date from the issue properties.");});return; }
 }
 const FORM_HANDLERS = {
+  "unmet-form": () => closeModal(),
+  "acceptance-form": saveAcceptance,
   "evidence-form": recordEvidence,
   "team-form": async f => { const res=await api("/api/teams",{method:"POST",body:f});closeModal();await refresh();activeTeamId=res.teamId;localStorage.setItem("clone-team",String(activeTeamId));setPage("Home");toast("Team created"); },
   "milestone-form": async f => { await api("/api/projects/"+selectedProject+"/milestones",{method:"POST",body:f});closeModal();await refresh(); },
@@ -857,7 +919,7 @@ content.addEventListener("change",async event=>{
     const visible=$$(".notification-row:not(.filtered-out) [data-notification-select]"),allChecked=visible.length>0&&visible.every(box=>box.checked),head=$("#select-all-notifications");if(head)head.checked=allChecked;
     const count=selectedNotifications.size,read=$("[data-action=read-selected]"),archive=$("[data-action=archive-selected]");if(read){read.disabled=!count;read.textContent="Mark selected read";}if(archive){archive.disabled=!count;archive.textContent="Archive selected"+(count?" ("+count+")":"");}
   }
-  if(target.matches("select[name]")&&selectedIssue){const key=target.name,value=target.value;let body={};if(key==="status"||key==="priority")body[key]=value;else if(key==="assigneeId"||key==="projectId"||key==="cycleId"||key==="estimate")body[key]=value?Number(value):null;else if(key==="teamId")body.teamId=Number(value);if(Object.keys(body).length){try{const issue=data.issues.find(i=>i.identifier===selectedIssue);await api("/api/issues/"+selectedIssue,{method:"PATCH",body:withRevision(issue,body)});await refresh();}catch(e){report(e);}}}
+  if(target.matches("select[name]")&&selectedIssue){const key=target.name,value=target.value;let body={};if(key==="status"||key==="priority")body[key]=value;else if(key==="assigneeId"||key==="projectId"||key==="cycleId"||key==="estimate")body[key]=value?Number(value):null;else if(key==="teamId")body.teamId=Number(value);if(Object.keys(body).length){try{const issue=data.issues.find(i=>i.identifier===selectedIssue);await api("/api/issues/"+selectedIssue,{method:"PATCH",body:withRevision(issue,body)});await refresh();}catch(e){if(key==="status")renderIssueDetail();report(e);}}}
   if(target.name==="projectStatus"||target.name==="projectPriority"){const body=target.name==="projectStatus"?{status:target.value}:{priority:target.value};try{const project=data.projects.find(p=>p.id===Number(selectedProject));await api("/api/projects/"+selectedProject,{method:"PATCH",body:withRevision(project,body)});await refresh();}catch(e){report(e);}}
 });
 content.addEventListener("blur",async event=>{
