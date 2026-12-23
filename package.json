@@ -37,7 +37,7 @@
     "test": "vitest run",
     "test:ui": "node --check app.js && node --test tests/test_ui.js",
     "prepack": "npm run build",
-    "test:browser": "npm run build && node --test tests/browser.mjs tests/website.mjs",
+    "test:browser": "npm run build && node --test tests/browser.mjs tests/website.mjs tests/publication.mjs",
     "check:website": "node scripts/check-website.mjs"
   },
   "dependencies": {
